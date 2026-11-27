@@ -31,7 +31,7 @@ import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.message.Message;
 import org.nuxeo.ai.cloud.CloudClient;
 import org.nuxeo.audit.api.LogEntry;
-import org.nuxeo.audit.service.AuditBackend;
+import org.nuxeo.audit.service.AuditRouter;
 import org.nuxeo.ecm.core.api.CoreInstance;
 import org.nuxeo.ecm.core.api.CoreSession;
 import org.nuxeo.ecm.core.bulk.BulkCodecs;
@@ -70,7 +70,7 @@ public class ExportDoneComputation extends AbstractComputation {
                                          cmd.getId(), status.getProcessed(), status.getErrorCount());
             log.warn(message.getFormattedMessage());
 
-            AuditBackend logger = Framework.getService(AuditBackend.class);
+            AuditRouter logger = Framework.getService(AuditRouter.class);
             if (logger != null) {
                 Instant endTime = status.getProcessingEndTime();
                 Date eventDate = new Date();
@@ -82,7 +82,7 @@ public class ExportDoneComputation extends AbstractComputation {
                                          .category(EXPORT_ACTION_NAME)
                                          .comment(message.getFormattedMessage())
                                          .build();
-                logger.addLogEntries(Collections.singletonList(entry));
+                logger.routeToBackends(Collections.singletonList(entry));
             }
 
             CloudClient cc = Framework.getService(CloudClient.class);

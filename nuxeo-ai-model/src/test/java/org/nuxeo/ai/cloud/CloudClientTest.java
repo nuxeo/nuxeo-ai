@@ -36,6 +36,7 @@ import java.util.stream.Collectors;
 
 import jakarta.inject.Inject;
 
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -210,7 +211,7 @@ public class CloudClientTest {
         @SuppressWarnings("unchecked")
         Map<String, Serializable> map = LOCAL_OM.readValue(models.getString(), Map.class);
         assertThat(map).containsKey("entries");
-        assertThat(map.get("entries")).asList().isNotEmpty();
+        assertThat(map.get("entries")).asInstanceOf(InstanceOfAssertFactories.LIST).isNotEmpty();
     }
 
     @Test
@@ -221,7 +222,7 @@ public class CloudClientTest {
         @SuppressWarnings("unchecked")
         Map<String, Serializable> map = LOCAL_OM.readValue(models.getString(), Map.class);
         assertThat(map).containsKey("entries");
-        assertThat(map.get("entries")).asList().isEmpty();
+        assertThat(map.get("entries")).asInstanceOf(InstanceOfAssertFactories.LIST).isEmpty();
     }
 
     @Test

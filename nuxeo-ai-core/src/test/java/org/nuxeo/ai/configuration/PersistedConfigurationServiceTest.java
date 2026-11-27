@@ -38,8 +38,6 @@ import org.nuxeo.ai.services.AIConfigurationService;
 import org.nuxeo.ai.services.PersistedConfigurationService;
 import org.nuxeo.ai.services.PersistedConfigurationServiceImpl;
 import org.nuxeo.ecm.core.test.CoreFeature;
-import org.nuxeo.ecm.core.test.annotations.Granularity;
-import org.nuxeo.ecm.core.test.annotations.RepositoryConfig;
 import org.nuxeo.runtime.api.Framework;
 import org.nuxeo.runtime.kv.KeyValueService;
 import org.nuxeo.runtime.kv.KeyValueStore;
@@ -52,7 +50,6 @@ import org.nuxeo.runtime.test.runner.FeaturesRunner;
 @Features({ CoreFeature.class })
 @Deploy({ "org.nuxeo.ai.ai-core" })
 @Deploy("org.nuxeo.runtime.pubsub")
-@RepositoryConfig(cleanup = Granularity.METHOD)
 public class PersistedConfigurationServiceTest {
 
     @Inject
@@ -171,6 +168,30 @@ public class PersistedConfigurationServiceTest {
             }
         }
         fail("PubSubservice didn't work in time");
+    }
+
+    @Test
+    public void shouldSerializeDescriptorsToXMLWithoutDeclaration() throws IOException {
+        pcs.register(ThresholdConfiguratorDescriptor.class);
+        getStore().put("testKey", thresholdFile);
+
+        Descriptor descriptor = pcs.retrieve("testKey");
+        assertThat(descriptor).isNotNull();
+
+        String xml = pcs.toXML("thresholds", List.of(descriptor));
+
+        // the fragment is embedded in a larger contribution, so it must carry no XML prolog
+        assertThat(xml).doesNotContain("<?xml")
+                       .contains("<thresholds>")
+                       .contains("thresholdConfiguration")
+                       .contains("dc:title");
+    }
+
+    @Test
+    public void shouldSerializeNoDescriptorsAsAnEmptyElement() throws IOException {
+        // same shape as the non-empty case above: a prolog-free fragment, so that
+        // GET /ai/extension/{tag} does not return two different documents
+        assertThat(pcs.toXML("thresholds", List.of())).isEqualTo("<thresholds/>");
     }
 
     protected KeyValueStore getStore() {

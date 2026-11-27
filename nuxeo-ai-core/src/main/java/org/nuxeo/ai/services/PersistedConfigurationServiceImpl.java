@@ -35,6 +35,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.nuxeo.ai.configuration.ThresholdConfiguratorDescriptor;
 import org.nuxeo.common.xmap.DOMSerializer;
+import org.nuxeo.common.xmap.DOMSerializer.OutputFormat;
 import org.nuxeo.common.xmap.XMap;
 import org.nuxeo.runtime.api.Framework;
 import org.nuxeo.runtime.kv.KeyValueService;
@@ -125,7 +126,9 @@ public class PersistedConfigurationServiceImpl extends DefaultComponent implemen
 
     @Override
     public String toXML(String tag, List<? extends Descriptor> descriptors) throws IOException {
-        String empty = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><" + tag + "/>";
+        // no XML prolog: the result is a fragment embedded in a larger contribution, and the non-empty
+        // case below omits the declaration too. A prolog here made the two shapes differ.
+        String empty = "<" + tag + "/>";
         if (descriptors.isEmpty())
             return empty;
         // create root element
@@ -143,7 +146,8 @@ public class PersistedConfigurationServiceImpl extends DefaultComponent implemen
             log.error("Cannot serialize in XML", e);
             return empty;
         }
-        return DOMSerializer.toStringOmitXml(root);
+        return DOMSerializer.toString(root,
+                OutputFormat.builder().omitXMLDeclaration(true).indenting(false).build());
     }
 
     @Override

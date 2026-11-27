@@ -49,6 +49,7 @@ import org.nuxeo.ai.services.ModelUsageService;
 import org.nuxeo.audit.api.AuditQueryBuilder;
 import org.nuxeo.audit.api.LogEntry;
 import org.nuxeo.audit.service.AuditBackend;
+import org.nuxeo.audit.service.AuditService;
 import org.nuxeo.audit.test.AuditFeature;
 import org.nuxeo.ecm.core.api.CoreSession;
 import org.nuxeo.ecm.core.api.DocumentModel;
@@ -123,28 +124,19 @@ public class TestAutoServicesAudit {
         assertFalse("Property hasn't been AutoCorrected.", wrapper.isAutoCorrected("dc:format"));
         assertEquals("cat", testDoc.getPropertyValue("dc:format"));
 
-        AuditBackend auditReader = null;
-        try {
-            auditReader = Framework.getService(AuditBackend.class);
-        } catch (Exception e) {
-            System.out.println("AuditBackend service unavailable (" + e.getMessage()
-                    + "), skipping audit assertions for testAutofill.");
-        }
-
-        if (auditReader != null) {
-            AuditQueryBuilder qb = new AuditQueryBuilder();
-            Predicate predicate = Predicates.eq(LOG_CATEGORY, "AI");
-            qb.predicate(predicate).and(Predicates.eq(LOG_EVENT_ID, AIConstants.AUTO.FILLED.eventName()));
-            List<?> logEntries = auditReader.queryLogs(qb);
-            Set<Object> perModelAudit = logEntries.stream()
-                                                  .filter(entry -> ((LogEntry) entry).getExtended()
-                                                                                     .get("model")
-                                                                                     .equals("stest"))
-                                                  .collect(Collectors.toSet());
-            assertThat(perModelAudit).hasSize(6);
-        } else {
-            System.out.println("AuditBackend not available, skipping audit assertions for testAutofill.");
-        }
+        AuditBackend auditReader = Framework.getService(AuditService.class).getAuditBackend("default");
+        AuditQueryBuilder qb = new AuditQueryBuilder();
+        Predicate predicate = Predicates.eq(LOG_CATEGORY, "AI");
+        qb.predicate(predicate).and(Predicates.eq(LOG_EVENT_ID, AIConstants.AUTO.FILLED.eventName()));
+        List<?> logEntries = auditReader.queryLogs(qb);
+        Set<Object> perModelAudit = logEntries.stream()
+                                              .filter(entry -> ((LogEntry) entry).getExtended()
+                                                                                 .get("model")
+                                                                                 .equals("stest"))
+                                              .collect(Collectors.toSet());
+        // one entry per auto filled property, and no more: AUTO_FILLED is raised as a core event as well,
+        // so a route declaring it as an event would have the platform store each of these a second time
+        assertThat(perModelAudit).hasSize(6);
     }
 
     @Test
@@ -187,31 +179,21 @@ public class TestAutoServicesAudit {
         assertTrue(wrapper.getAutoProperties().isEmpty());
         assertTrue(history.isEmpty());
 
-        AuditBackend auditReader2 = null;
-        try {
-            auditReader2 = Framework.getService(AuditBackend.class);
-        } catch (Exception e) {
-            System.out.println("AuditBackend service unavailable (" + e.getMessage()
-                    + "), skipping audit assertions for testAutoCorrect.");
-        }
-
-        if (auditReader2 != null) {
-            AuditQueryBuilder qb = new AuditQueryBuilder();
-            Predicate predicate = Predicates.eq(LOG_CATEGORY, "AI");
-            qb.predicate(predicate).and(Predicates.eq(LOG_EVENT_ID, AIConstants.AUTO.CORRECTED.eventName()));
-            List<?> logEntries = auditReader2.queryLogs(qb);
-            Set<Object> perModelAudit = logEntries.stream()
-                                                  .filter(entry -> ((LogEntry) entry).getExtended()
-                                                                                     .get("model")
-                                                                                     .equals("stest"))
-                                                  .filter(entry -> ((LogEntry) entry).getExtended()
-                                                                                     .get("value")
-                                                                                     .equals(1L))
-                                                  .collect(Collectors.toSet());
-            assertThat(perModelAudit).hasSize(1);
-        } else {
-            System.out.println("AuditBackend not available, skipping audit assertions for testAutoCorrect.");
-        }
+        AuditBackend auditReader2 = Framework.getService(AuditService.class).getAuditBackend("default");
+        AuditQueryBuilder qb = new AuditQueryBuilder();
+        Predicate predicate = Predicates.eq(LOG_CATEGORY, "AI");
+        qb.predicate(predicate).and(Predicates.eq(LOG_EVENT_ID, AIConstants.AUTO.CORRECTED.eventName()));
+        List<?> logEntries = auditReader2.queryLogs(qb);
+        Set<Object> perModelAudit = logEntries.stream()
+                                              .filter(entry -> ((LogEntry) entry).getExtended()
+                                                                                 .get("model")
+                                                                                 .equals("stest"))
+                                              .filter(entry -> ((LogEntry) entry).getExtended()
+                                                                                 .get("value")
+                                                                                 .equals(1L))
+                                              .collect(Collectors.toSet());
+        // same reasoning as testAutofill: one entry per auto corrected property, and no duplicate
+        assertThat(perModelAudit).hasSize(1);
     }
 
     @Test

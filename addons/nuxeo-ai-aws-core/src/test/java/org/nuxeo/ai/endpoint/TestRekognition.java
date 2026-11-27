@@ -18,8 +18,6 @@ import org.junit.runner.RunWith;
 import org.nuxeo.common.utils.FileUtils;
 import org.nuxeo.ecm.core.event.EventService;
 import org.nuxeo.ecm.core.test.CoreFeature;
-import org.nuxeo.ecm.core.test.annotations.Granularity;
-import org.nuxeo.ecm.core.test.annotations.RepositoryConfig;
 import org.nuxeo.ecm.webengine.test.WebEngineFeature;
 import org.nuxeo.runtime.test.runner.Deploy;
 import org.nuxeo.runtime.test.runner.Features;
@@ -34,7 +32,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 @Features({ WebEngineFeature.class, CoreFeature.class })
 @Deploy("org.nuxeo.ai.aws.aws-core")
 @Deploy("org.nuxeo.ecm.platform.web.common")
-@RepositoryConfig(cleanup = Granularity.METHOD)
 public class TestRekognition {
 
     private static final String CONTENT_TYPE = "application/json";

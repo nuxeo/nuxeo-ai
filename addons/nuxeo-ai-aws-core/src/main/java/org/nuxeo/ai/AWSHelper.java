@@ -71,6 +71,9 @@ public class AWSHelper {
 
     public static final String CONFIG_S3_BUCKET = "nuxeo.enrichment.aws.s3.bucket";
 
+    /** Bucket used by Textract and Transcribe when {@link #CONFIG_S3_BUCKET} is unset or blank. */
+    public static final String DEFAULT_S3_BUCKET = "default-bucket";
+
     protected static final Set<String> FATAL_ERRORS = new HashSet<>(
             Arrays.asList("UnrecognizedClientException", "AccessDeniedException"));
 
@@ -325,10 +328,8 @@ public class AWSHelper {
 
     public static String getS3BucketName() {
         ConfigurationService cs = Framework.getService(ConfigurationService.class);
-        String bucket = cs != null ? cs.getProperty(CONFIG_S3_BUCKET) : null;
-        if (StringUtils.isBlank(bucket)) {
-            bucket = "default-bucket"; // fallback
-        }
-        return bucket;
+        // getString(String) already discards blank values, so a key left empty in nuxeo.conf
+        // falls back here instead of producing a blank bucket name in the AWS requests
+        return cs.getString(CONFIG_S3_BUCKET).orElse(DEFAULT_S3_BUCKET);
     }
 }

@@ -29,12 +29,18 @@ import static org.nuxeo.ai.similar.content.pipelines.IndexAction.XPATH_PARAM;
 
 import java.io.Serializable;
 import java.time.Duration;
+import java.util.List;
 
 import jakarta.inject.Inject;
 
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.nuxeo.audit.api.AuditQueryBuilder;
+import org.nuxeo.audit.api.LogEntry;
+import org.nuxeo.audit.service.AuditBackend;
+import org.nuxeo.audit.service.AuditService;
+import org.nuxeo.audit.test.AuditFeature;
 import org.nuxeo.ecm.automation.test.AutomationFeature;
 import org.nuxeo.ecm.core.api.Blobs;
 import org.nuxeo.ecm.core.api.CoreSession;
@@ -43,8 +49,8 @@ import org.nuxeo.ecm.core.bulk.BulkService;
 import org.nuxeo.ecm.core.bulk.CoreBulkFeature;
 import org.nuxeo.ecm.core.bulk.message.BulkCommand;
 import org.nuxeo.ecm.core.bulk.message.BulkStatus;
-import org.nuxeo.ecm.core.test.annotations.Granularity;
-import org.nuxeo.ecm.core.test.annotations.RepositoryConfig;
+import org.nuxeo.ecm.core.query.sql.model.Predicates;
+import org.nuxeo.runtime.api.Framework;
 import org.nuxeo.runtime.test.runner.Deploy;
 import org.nuxeo.runtime.test.runner.Features;
 import org.nuxeo.runtime.test.runner.FeaturesRunner;
@@ -54,14 +60,18 @@ import com.github.tomakehurst.wiremock.extension.responsetemplating.ResponseTemp
 import com.github.tomakehurst.wiremock.junit.WireMockRule;
 
 @RunWith(FeaturesRunner.class)
-@Features({ AutomationFeature.class, CoreBulkFeature.class })
+// AuditFeature so the indexing audit entries are actually written: without an audit service
+// IndexComputation skips them, and the routes come with ai-core through ai-model
+@Features({ AuditFeature.class, AutomationFeature.class, CoreBulkFeature.class })
 @Deploy("org.nuxeo.ai.similar-content")
 @Deploy("org.nuxeo.ai.ai-model")
 @Deploy("org.nuxeo.ai.nuxeo-jwt-authenticator-core")
 @Deploy("org.nuxeo.ai.similar-content-test:OSGI-INF/cloud-client-test.xml")
 @Deploy("org.nuxeo.ai.similar-content-test:OSGI-INF/dedup-config-test.xml")
 @Deploy("org.nuxeo.ai.similar-content-test:OSGI-INF/disable-dedup-listener.xml")
-@RepositoryConfig(cleanup = Granularity.METHOD)
+// the route that sends the "AI" category entries to a backend; Require-Bundle does not pull
+// ai-core's contributions into a test, so it is deployed explicitly
+@Deploy("org.nuxeo.ai.ai-core:OSGI-INF/ai-audit-routes-contrib.xml")
 public class IndexActionTest {
 
     @Rule
@@ -101,5 +111,16 @@ public class IndexActionTest {
         BulkStatus status = bs.getStatus(bafId);
         assertThat(status.getErrorCount()).isEqualTo(10);
         assertThat(status.getProcessed()).isEqualTo(20);
+
+        // every indexed document is audited, and the entries only reach a backend through the
+        // "AI" category route contributed by ai-core
+        AuditBackend audit = Framework.getService(AuditService.class).getAuditBackend("default");
+        AuditQueryBuilder qb = new AuditQueryBuilder();
+        qb.predicate(Predicates.eq("category", "AI"))
+          .and(Predicates.eq("eventId", IndexComputation.INDEX_COMPUTATION_NAME));
+        List<LogEntry> entries = audit.queryLogs(qb);
+        // one per record reaching the computation, indexed or not: storeAudit runs after reportStatus
+        assertThat(entries).hasSize(20);
+        assertThat(entries).allSatisfy(e -> assertThat(e.getComment()).contains("indexed for similar content"));
     }
 }

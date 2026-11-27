@@ -4,6 +4,14 @@
   <extension target="org.nuxeo.runtime.ConfigurationService" point="configuration">
     <!--  1 Day  -->
     <property name="nuxeo.enrichment.aws.video.kvs.ttl.ms">86400000</property>
+
+    <!--
+      ConfigurationService only sees properties contributed here, never nuxeo.conf directly, so this
+      indirection is what makes the key settable at all. Without it the value is always empty and
+      Textract and Transcribe silently fall back to AWSHelper.DEFAULT_S3_BUCKET. Left blank by default:
+      a blank value is discarded by ConfigurationService#getString, which keeps that same fallback.
+    -->
+    <property name="nuxeo.enrichment.aws.s3.bucket">${nuxeo.enrichment.aws.s3.bucket:=}</property>
   </extension>
 
 </component>

@@ -53,7 +53,7 @@ import org.nuxeo.lib.stream.log.Name;
 import org.nuxeo.runtime.api.Framework;
 import org.nuxeo.runtime.stream.IgnoreKafka;
 import org.nuxeo.runtime.stream.StreamService;
-import org.nuxeo.runtime.test.runner.ConditionalIgnoreRule;
+import org.nuxeo.runtime.test.runner.ConditionalIgnore;
 import org.nuxeo.runtime.test.runner.Deploy;
 import org.nuxeo.runtime.test.runner.Features;
 import org.nuxeo.runtime.test.runner.FeaturesRunner;
@@ -125,7 +125,7 @@ public class StreamsPipesTest {
     }
 
     @Test
-    @ConditionalIgnoreRule.Ignore(condition = IgnoreKafka.class, cause = "AICORE-476")
+    @ConditionalIgnore(condition = IgnoreKafka.class, cause = "AICORE-476")
     public void testBinaryText() throws Exception {
         DocumentModel doc = session.createDocumentModel("/", "My binary Doc", "File");
         ((DocumentModelImpl) doc).setId(UUID.randomUUID().toString());

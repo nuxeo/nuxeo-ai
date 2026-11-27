@@ -16,6 +16,9 @@
 package org.nuxeo.ecm.core.storage.sql;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -23,10 +26,14 @@ import java.util.Map;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.MockedStatic;
+import org.nuxeo.ecm.blob.s3.S3BlobProvider;
 import org.nuxeo.ecm.blob.s3.S3BlobStoreConfiguration;
+import org.nuxeo.ecm.core.blob.BlobManager;
 import org.nuxeo.ecm.core.blob.BlobMetaImpl;
 import org.nuxeo.ecm.core.blob.ManagedBlob;
 import org.nuxeo.ecm.platform.test.PlatformFeature;
+import org.nuxeo.runtime.api.Framework;
 import org.nuxeo.runtime.test.runner.Features;
 import org.nuxeo.runtime.test.runner.FeaturesRunner;
 
@@ -144,6 +151,24 @@ public class TestImageHelperWithS3 {
         assertThat(document.bucket()).isEqualTo(BUCKET);
         assertThat(document.name()).isEqualTo(PREFIX + DIGEST);
         assertThat(document.version()).isEqualTo("v7");
+    }
+
+    @Test
+    public void configurationComesFromTheS3BlobProviderOfTheBlob() throws IOException {
+        // built outside the mocked scope: the configuration itself reads Nuxeo properties through Framework
+        S3BlobStoreConfiguration config = config(0, false);
+
+        S3BlobProvider provider = mock(S3BlobProvider.class);
+        when(provider.getConfig()).thenReturn(config);
+        BlobManager blobManager = mock(BlobManager.class);
+        when(blobManager.getBlobProvider("mys3")).thenReturn(provider);
+
+        ImageHelperWithS3 helper = new ImageHelperWithS3();
+        try (MockedStatic<Framework> framework = mockStatic(Framework.class)) {
+            framework.when(() -> Framework.getService(BlobManager.class)).thenReturn(blobManager);
+            // the blob is stored with a S3BlobProvider, so the helper reads that provider's configuration
+            assertThat(helper.getConfiguration(blob("mys3:" + DIGEST))).isSameAs(config);
+        }
     }
 
     @Test

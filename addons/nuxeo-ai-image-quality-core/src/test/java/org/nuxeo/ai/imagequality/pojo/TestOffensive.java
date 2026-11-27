@@ -117,7 +117,7 @@ public class TestOffensive {
     @Test
     public void testJsonSerializationExcludesNullFields() throws IOException {
         ObjectMapper nonNullMapper = new ObjectMapper();
-        nonNullMapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
+        nonNullMapper.setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
 
         Offensive o = new Offensive();
         o.setProb(0.7f);

@@ -35,7 +35,7 @@ import org.nuxeo.ai.sdk.rest.exception.InvalidParametersException;
 import org.nuxeo.ai.similar.content.pipelines.objects.IndexRecord;
 import org.nuxeo.ai.similar.content.services.SimilarContentService;
 import org.nuxeo.audit.api.LogEntry;
-import org.nuxeo.audit.service.AuditBackend;
+import org.nuxeo.audit.service.AuditRouter;
 import org.nuxeo.ecm.core.api.CoreInstance;
 import org.nuxeo.ecm.core.api.CoreSession;
 import org.nuxeo.ecm.core.api.DocumentModel;
@@ -108,7 +108,7 @@ public class IndexComputation extends AbstractComputation {
     }
 
     protected static void storeAudit(IndexRecord ir, String username, DocumentModel document) {
-        AuditBackend audit = Framework.getService(AuditBackend.class);
+        AuditRouter audit = Framework.getService(AuditRouter.class);
         if (audit != null) {
             LogEntry logEntry = LogEntry.builder(INDEX_COMPUTATION_NAME, new Date())
                                         .category("AI")
@@ -120,7 +120,7 @@ public class IndexComputation extends AbstractComputation {
                                         .repositoryId(document.getRepositoryName())
                                         .principalName(username)
                                         .build();
-            audit.addLogEntries(Collections.singletonList(logEntry));
+            audit.routeToBackends(Collections.singletonList(logEntry));
         } else {
             log.warn("Audit Logger is not available");
         }

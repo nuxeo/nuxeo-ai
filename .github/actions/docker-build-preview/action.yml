@@ -19,6 +19,14 @@ inputs:
   nuxeo-clid:
     description: Nuxeo CLID (CLID as a string)
     required: true
+  base-image-tag:
+    description: >-
+      Tag of docker-private.packages.nuxeo.com/nuxeo/nuxeo to build on.
+      There is no floating '2027' alias yet (unlike '2023' and '2025'), so pass the
+      concrete nuxeo.platform.version the add-on was compiled against. '2027.x' tracks
+      the latest 2027 build and is only a fallback.
+    required: false
+    default: '2027.x'
 
 runs:
   using: composite
@@ -52,22 +60,19 @@ runs:
     - name: Build Nuxeo image
       uses: nuxeo/gh-build-tools/.github/actions/nuxeo-docker-build@v0.8.0
       with:
-        base-image-tag: 2025
+        base-image-tag: ${{ inputs.base-image-tag }}
         base-registry-username: ${{ inputs.docker-username }}
         base-registry-password: ${{ inputs.docker-password }}
         nuxeo-connect-modules: nuxeo-web-ui replace-administrator-user-1.0.0
         nuxeo-clid: ${{ inputs.nuxeo-clid }}
         nuxeo-local-modules-path: docker
+        # no Ghostscript (AGPL, NXP-34098); LibreOffice comes with the 2027 base image
         os-packages: |
           awscli
-          ghostscript
           libwpd-tools
           perl-Archive-Zip
           perl-Image-ExifTool
           poppler-utils
-          libreoffice-calc
-          libreoffice-headless
-          libreoffice-impress
           curl
           unzip
           zip

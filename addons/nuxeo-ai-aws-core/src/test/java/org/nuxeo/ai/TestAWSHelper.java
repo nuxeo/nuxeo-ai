@@ -18,6 +18,7 @@
  */
 package org.nuxeo.ai;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -31,6 +32,8 @@ import org.nuxeo.ecm.core.blob.BlobMetaImpl;
 import org.nuxeo.ecm.core.blob.ManagedBlob;
 import org.nuxeo.ecm.core.storage.sql.ImageHelperWithS3;
 import org.nuxeo.ecm.platform.test.PlatformFeature;
+import org.nuxeo.runtime.api.Framework;
+import org.nuxeo.runtime.services.config.ConfigurationService;
 import org.nuxeo.runtime.test.runner.Deploy;
 import org.nuxeo.runtime.test.runner.Features;
 import org.nuxeo.runtime.test.runner.FeaturesRunner;
@@ -81,6 +84,34 @@ public class TestAWSHelper {
         assertThrows(FatalEnrichmentError.class, () -> AWSHelper.handlingExceptions(() -> {
             throw new NuxeoException(accessDenied);
         }));
+    }
+
+    @Test
+    public void shouldFallBackToTheDefaultBucketWhenNoneIsConfigured() {
+        // the bucket comes from ConfigurationService#getString, which replaced the removed #getProperty on LTS 2027
+        assertEquals(AWSHelper.DEFAULT_S3_BUCKET, AWSHelper.getS3BucketName());
+    }
+
+    @Test
+    public void theS3BucketKeyIsContributedSoItCanBeSetInNuxeoConf() {
+        // ConfigurationService resolves contributed properties only, never nuxeo.conf on its own. The key
+        // must therefore be declared in aws-service-config.xml as ${nuxeo.enrichment.aws.s3.bucket:=};
+        // drop that line and the key becomes unreachable, with the fallback bucket used everywhere.
+        ConfigurationService cs = Framework.getService(ConfigurationService.class);
+        assertThat(cs.getProperties()).containsKey(AWSHelper.CONFIG_S3_BUCKET);
+    }
+
+    @Test
+    @Deploy("org.nuxeo.ai.aws.aws-core:OSGI-INF/test-aws-s3-bucket.xml")
+    public void shouldReadTheS3BucketFromTheConfiguration() {
+        assertEquals("my-enrichment-bucket", AWSHelper.getS3BucketName());
+    }
+
+    @Test
+    @Deploy("org.nuxeo.ai.aws.aws-core:OSGI-INF/test-aws-s3-bucket-blank.xml")
+    public void shouldFallBackToTheDefaultBucketWhenConfiguredBlank() {
+        // a key left empty in nuxeo.conf must not produce a blank bucket name in the Textract/Transcribe requests
+        assertEquals(AWSHelper.DEFAULT_S3_BUCKET, AWSHelper.getS3BucketName());
     }
 
     @Test
