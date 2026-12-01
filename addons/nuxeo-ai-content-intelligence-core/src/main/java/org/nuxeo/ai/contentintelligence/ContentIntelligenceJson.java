@@ -61,7 +61,10 @@ final class ContentIntelligenceJson {
      * @throws JsonProcessingException if the payload is not valid JSON
      */
     static ObjectNode readObject(String json) throws JsonProcessingException {
-        return json == null ? null : READER.readTree(json) instanceof ObjectNode object ? object : null;
+        if (json == null) {
+            return null;
+        }
+        return READER.readTree(json) instanceof ObjectNode object ? object : null;
     }
 
     static ObjectNode optObject(JsonNode node, String key) {
