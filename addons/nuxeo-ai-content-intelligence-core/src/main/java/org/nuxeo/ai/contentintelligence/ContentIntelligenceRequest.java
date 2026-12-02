@@ -51,32 +51,41 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * {@code instructions} (applied to every action) and {@code saveResultInContentLakeRepository}; other keys are
  * ignored with a warning.</li>
  * </ul>
+ * Instances are immutable and built with {@link #of(String, String, String)}.
  *
  * @since 5.0.5
  */
-public record ContentIntelligenceRequest(List<Action> actions, ActionConfig actionConfig,
-        boolean saveResultInContentLakeRepository) {
+public final class ContentIntelligenceRequest {
 
     private static final Logger log = LogManager.getLogger(ContentIntelligenceRequest.class);
 
-    protected static final String KEY_MAX_WORD_COUNT = "maxWordCount";
+    private static final String KEY_MAX_WORD_COUNT = "maxWordCount";
 
-    protected static final String KEY_MODEL = "model";
+    private static final String KEY_MODEL = "model";
 
-    protected static final String KEY_CATEGORY = "category";
+    private static final String KEY_CATEGORY = "category";
 
-    protected static final String KEY_INSTRUCTIONS = "instructions";
+    private static final String KEY_INSTRUCTIONS = "instructions";
 
-    protected static final String KEY_SAVE_RESULT = "saveResultInContentLakeRepository";
+    private static final String KEY_SAVE_RESULT = "saveResultInContentLakeRepository";
 
-    protected static final Set<String> SUPPORTED_EXTRA_KEYS = Set.of(KEY_MAX_WORD_COUNT, KEY_MODEL, KEY_CATEGORY,
+    private static final Set<String> SUPPORTED_EXTRA_KEYS = Set.of(KEY_MAX_WORD_COUNT, KEY_MODEL, KEY_CATEGORY,
             KEY_INSTRUCTIONS, KEY_SAVE_RESULT);
 
     /** Action names, in both API (camelCase) and Nuxeo AI configuration (kebab-case) spelling. */
-    protected static final Map<String, Action> ACTIONS_BY_NAME = actionsByName();
+    private static final Map<String, Action> ACTIONS_BY_NAME = actionsByName();
 
-    public ContentIntelligenceRequest {
-        actions = List.copyOf(actions);
+    private final List<Action> actions;
+
+    private final ActionConfig actionConfig;
+
+    private final boolean saveResultInContentLakeRepository;
+
+    private ContentIntelligenceRequest(List<Action> actions, ActionConfig actionConfig,
+            boolean saveResultInContentLakeRepository) {
+        this.actions = List.copyOf(actions);
+        this.actionConfig = actionConfig;
+        this.saveResultInContentLakeRepository = saveResultInContentLakeRepository;
     }
 
     private static Map<String, Action> actionsByName() {
@@ -104,7 +113,7 @@ public record ContentIntelligenceRequest(List<Action> actions, ActionConfig acti
         return new ContentIntelligenceRequest(parseActions(actionsCsv), config.build(), saveResult);
     }
 
-    protected static List<Action> parseActions(String actionsCsv) {
+    private static List<Action> parseActions(String actionsCsv) {
         Set<Action> actions = new LinkedHashSet<>();
         List<String> unknown = new ArrayList<>();
         for (String name : StringUtils.defaultString(actionsCsv).split(",")) {
@@ -134,7 +143,7 @@ public record ContentIntelligenceRequest(List<Action> actions, ActionConfig acti
         return new ArrayList<>(actions);
     }
 
-    protected static List<Map<String, String>> parseSimilarMetadata(String json) {
+    private static List<Map<String, String>> parseSimilarMetadata(String json) {
         JsonNode node;
         try {
             node = ContentIntelligenceJson.readTree(json);
@@ -151,7 +160,7 @@ public record ContentIntelligenceRequest(List<Action> actions, ActionConfig acti
         return metadata;
     }
 
-    protected static ObjectNode parseObject(String json, String option) {
+    private static ObjectNode parseObject(String json, String option) {
         ObjectNode object;
         try {
             object = readObject(json);
@@ -165,7 +174,7 @@ public record ContentIntelligenceRequest(List<Action> actions, ActionConfig acti
     }
 
     /** @return the {@code saveResultInContentLakeRepository} flag */
-    protected static boolean applyExtraPayload(ObjectNode payload, ActionConfig.Builder config) {
+    private static boolean applyExtraPayload(ObjectNode payload, ActionConfig.Builder config) {
         JsonNode maxWordCount = payload.get(KEY_MAX_WORD_COUNT);
         if (maxWordCount != null && !maxWordCount.isNull()) {
             config.maxWordCount(toInt(maxWordCount, "extraJsonPayload." + KEY_MAX_WORD_COUNT));
@@ -192,7 +201,7 @@ public record ContentIntelligenceRequest(List<Action> actions, ActionConfig acti
     }
 
     /** Accepts an integral JSON number or a string holding one. */
-    protected static int toInt(JsonNode value, String option) {
+    private static int toInt(JsonNode value, String option) {
         if (value.isIntegralNumber() && value.canConvertToInt()) {
             return value.intValue();
         }
@@ -206,7 +215,7 @@ public record ContentIntelligenceRequest(List<Action> actions, ActionConfig acti
         throw new IllegalArgumentException(option + " must be an integer");
     }
 
-    protected static String textOrNull(ObjectNode payload, String key) {
+    private static String textOrNull(ObjectNode payload, String key) {
         JsonNode value = payload.get(key);
         if (value == null || value.isNull()) {
             return null;
@@ -217,7 +226,7 @@ public record ContentIntelligenceRequest(List<Action> actions, ActionConfig acti
         return value.asText();
     }
 
-    protected static Map<String, String> toStringMap(JsonNode node, String option) {
+    private static Map<String, String> toStringMap(JsonNode node, String option) {
         if (!(node instanceof ObjectNode object)) {
             throw new IllegalArgumentException(option + " must contain JSON objects");
         }
@@ -232,7 +241,7 @@ public record ContentIntelligenceRequest(List<Action> actions, ActionConfig acti
     }
 
     /** Applies the actions and their configuration to a Knowledge Enrichment process request. */
-    public void configure(ProcessRequest.Builder builder) {
+    void configure(ProcessRequest.Builder builder) {
         for (Action action : actions) {
             builder.action(action, actionConfig);
         }
@@ -244,5 +253,25 @@ public record ContentIntelligenceRequest(List<Action> actions, ActionConfig acti
     /** @return the API names of the actions, sorted, e.g. to fingerprint the request */
     public List<String> actionNames() {
         return actions.stream().map(Action::value).sorted().toList();
+    }
+
+    // SDK types stay out of the public API: package-private accessors, for tests
+
+    List<Action> actions() {
+        return actions;
+    }
+
+    ActionConfig actionConfig() {
+        return actionConfig;
+    }
+
+    boolean saveResultInContentLakeRepository() {
+        return saveResultInContentLakeRepository;
+    }
+
+    @Override
+    public String toString() {
+        return "ContentIntelligenceRequest[actions=" + actionNames() + ", saveResultInContentLakeRepository="
+                + saveResultInContentLakeRepository + "]";
     }
 }

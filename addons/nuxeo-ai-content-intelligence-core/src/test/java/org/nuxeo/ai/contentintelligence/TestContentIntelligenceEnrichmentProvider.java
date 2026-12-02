@@ -34,6 +34,7 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -477,6 +478,41 @@ public class TestContentIntelligenceEnrichmentProvider {
     public void shouldRethrowOnNullServiceResult() {
         when(service.enrich(anyString(), any(Blob.class), any(ContentIntelligenceRequest.class))).thenReturn(null);
         provider.enrich(buildBlobTextFromDoc());
+    }
+
+    /** A configuration error fails every document the same way: dropped with a warning, not rethrown. */
+    @Test
+    public void shouldDropConfigurationErrors() {
+        when(service.enrich(anyString(), any(Blob.class), any(ContentIntelligenceRequest.class))).thenThrow(
+                new NuxeoException("No complete Knowledge Enrichment configuration 'missing'"));
+        assertEquals(0, provider.enrich(buildBlobTextFromDoc()).size());
+        assertEquals(0, rawBlobsSaved.get());
+    }
+
+    @Test(expected = NuxeoException.class)
+    public void shouldRethrowUnreadableBlob() {
+        when(service.enrich(anyString(), any(Blob.class), any(ContentIntelligenceRequest.class))).thenThrow(
+                new NuxeoException("boom", new UncheckedIOException(new IOException("stream closed"))));
+        provider.enrich(buildBlobTextFromDoc());
+    }
+
+    @Test(expected = NuxeoException.class)
+    public void shouldRethrowInterruption() {
+        when(service.enrich(anyString(), any(Blob.class), any(ContentIntelligenceRequest.class))).thenThrow(
+                new NuxeoException("Interrupted", new InterruptedException()));
+        provider.enrich(buildBlobTextFromDoc());
+    }
+
+    /** A result that cannot be written as JSON would fail again: the blob is dropped, nothing escapes. */
+    @Test
+    public void shouldDropResultThatCannotBeSerialized() {
+        EnrichmentResult broken = org.mockito.Mockito.mock(EnrichmentResult.class);
+        when(broken.id()).thenReturn("broken");
+        when(broken.results()).thenThrow(new IllegalStateException("unexpected result"));
+        when(service.enrich(anyString(), any(Blob.class), any(ContentIntelligenceRequest.class))).thenReturn(broken);
+
+        assertEquals(0, provider.enrich(buildBlobTextFromDoc()).size());
+        assertEquals(0, rawBlobsSaved.get());
     }
 
     @Test

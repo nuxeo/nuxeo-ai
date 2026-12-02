@@ -20,6 +20,7 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +46,8 @@ import org.nuxeo.ecm.core.api.NuxeoException;
 
 /**
  * {@link ContentIntelligenceService} backed by one SDK client per complete {@code knowledgeEnrichment}
- * configuration. Every SDK failure is wrapped in a {@link NuxeoException} keeping the SDK exception as cause.
+ * configuration. Every SDK failure is wrapped in a {@link NuxeoException} keeping the SDK exception as cause: the
+ * message itself never repeats the SDK one, which can hold a presigned URL or a remote answer.
  *
  * @since 5.0.5
  */
@@ -71,34 +73,101 @@ public class ContentIntelligenceServiceImpl implements ContentIntelligenceServic
 
     protected static final String TOKEN_PATH = "/connect/token";
 
-    protected final Map<String, KEHttpClient> clients;
+    /** Status of the {@link NuxeoException} reporting a failed call that is not a client error of the request. */
+    protected static final int DOWNSTREAM_FAILURE_STATUS = 502;
 
+    /** A usable configuration: its SDK client and its polling settings. */
+    protected record Configuration(KEHttpClient client, int maxTries, Duration pollInterval) {
+    }
+
+    protected final Map<String, Configuration> configurations;
+
+    /** Polling settings of the configurations that do not set their own. */
     protected final int maxTries;
 
     protected final Duration pollInterval;
 
+    /**
+     * @param maxTries number of polls of the configurations that do not set {@code pullResultsMaxTries}
+     * @param pollInterval interval between polls of the configurations that do not set {@code pullResultsSleepInterval}
+     */
     public ContentIntelligenceServiceImpl(List<ContentIntelligenceDescriptor> descriptors, int maxTries,
             Duration pollInterval) {
         this.maxTries = Math.max(1, maxTries);
         this.pollInterval = pollInterval == null || pollInterval.isNegative() ? Duration.ZERO : pollInterval;
-        Map<String, KEHttpClient> clientsByName = new HashMap<>();
+        Map<String, Configuration> configurationsByName = new HashMap<>();
         for (ContentIntelligenceDescriptor desc : descriptors) {
-            if (!desc.hasAllValues()) {
-                log.warn("Knowledge Enrichment configuration '{}' is incomplete (name, authentication URL, base URL, "
-                        + "client id and client secret are required), Content Intelligence calls using it will fail",
-                        desc.getName());
-                continue;
+            Configuration configuration = toConfiguration(desc);
+            if (configuration != null) {
+                configurationsByName.put(desc.getName(), configuration);
             }
-            if (!isHttpUrl(desc.getAuthenticationBaseUrl()) || !isHttpUrl(desc.getBaseUrl())) {
-                log.warn("Knowledge Enrichment configuration '{}' has an invalid URL (authentication URL: {}, base "
-                        + "URL: {}), Content Intelligence calls using it will fail", desc.getName(),
-                        desc.getAuthenticationBaseUrl(), desc.getBaseUrl());
-                continue;
-            }
-            KEHttpClient client = buildClient(desc);
-            clientsByName.put(desc.getName(), client);
         }
-        clients = Map.copyOf(clientsByName);
+        configurations = Map.copyOf(configurationsByName);
+    }
+
+    /**
+     * @return the configuration, or {@code null} (logged, without its URLs or credentials) when it cannot be used
+     */
+    protected Configuration toConfiguration(ContentIntelligenceDescriptor desc) {
+        String name = desc.getName();
+        List<String> problems = new ArrayList<>();
+        if (StringUtils.isBlank(name)) {
+            problems.add("name is missing");
+        }
+        if (StringUtils.isBlank(desc.getAuthenticationBaseUrl())) {
+            problems.add("authentication URL is missing");
+        } else if (!isHttpUrl(desc.getAuthenticationBaseUrl())) {
+            problems.add("authentication URL is not an http(s) URL");
+        }
+        if (StringUtils.isBlank(desc.getBaseUrl())) {
+            problems.add("base URL is missing");
+        } else if (!isHttpUrl(desc.getBaseUrl())) {
+            problems.add("base URL is not an http(s) URL");
+        }
+        if (StringUtils.isBlank(desc.getClientId())) {
+            problems.add("client id is missing");
+        }
+        if (StringUtils.isBlank(desc.getClientSecret())) {
+            problems.add("client secret is missing");
+        }
+        if (!problems.isEmpty()) {
+            log.warn("Knowledge Enrichment configuration '{}' is not usable ({}), Content Intelligence calls using it "
+                    + "will fail", name, String.join(", ", problems));
+            return null;
+        }
+        int configMaxTries = toInt(desc.getPullResultsMaxTries(), 1, maxTries,
+                "pullResultsMaxTries of Knowledge Enrichment configuration '" + name + "'");
+        int configInterval = toInt(desc.getPullResultsSleepInterval(), 0, (int) pollInterval.toMillis(),
+                "pullResultsSleepInterval of Knowledge Enrichment configuration '" + name + "'");
+        try {
+            return new Configuration(buildClient(desc), configMaxTries, Duration.ofMillis(configInterval));
+        } catch (RuntimeException e) {
+            // skip only this configuration: nothing was built for it, and the other ones keep working
+            log.warn("Knowledge Enrichment configuration '{}' could not be created ({}), Content Intelligence calls "
+                    + "using it will fail", name, e.getClass().getName());
+            log.debug("Knowledge Enrichment configuration '{}' creation failure", name, e);
+            return null;
+        }
+    }
+
+    /**
+     * @return the integer held by {@code value}, or {@code fallback} (with a warning if the value is invalid) when it
+     *         is blank, not an integer or lower than {@code min}
+     */
+    protected static int toInt(String value, int min, int fallback, String what) {
+        if (StringUtils.isBlank(value)) {
+            return fallback;
+        }
+        try {
+            int parsed = Integer.parseInt(value.trim());
+            if (parsed >= min) {
+                return parsed;
+            }
+        } catch (NumberFormatException e) {
+            // reported below
+        }
+        log.warn("Invalid {} '{}': expected an integer >= {}, using {}", what, value, min, fallback);
+        return fallback;
     }
 
     protected static boolean isHttpUrl(String url) {
@@ -135,13 +204,14 @@ public class ContentIntelligenceServiceImpl implements ContentIntelligenceServic
     @Override
     public EnrichmentResult enrich(String configName, Blob blob, ContentIntelligenceRequest request) {
         String name = StringUtils.defaultIfBlank(configName, DEFAULT_CONFIG_NAME);
-        KEHttpClient client = clients.get(name);
-        if (client == null) {
+        Configuration configuration = configurations.get(name);
+        if (configuration == null) {
             throw new NuxeoException(String.format(
                     "No complete Knowledge Enrichment configuration '%s': check the nuxeo.hyland.cic.* properties "
                             + "or the knowledgeEnrichment contributions",
                     name));
         }
+        KEHttpClient client = configuration.client();
         // the steps of KEService#sendForEnrichment, run one by one to report the status of a failed upload
         CICBlob cicBlob = callCIC("blob preparation", name, () -> toCICBlob(blob));
         String contentType = cicBlob.getContentType().orElse("application/octet-stream");
@@ -156,7 +226,7 @@ public class ContentIntelligenceServiceImpl implements ContentIntelligenceServic
             return null;
         });
         String processingId = callCIC("enrichment request", name, () -> client.process(processRequest));
-        return pollResults(name, processingId);
+        return pollResults(name, configuration, processingId);
     }
 
     /**
@@ -184,19 +254,20 @@ public class ContentIntelligenceServiceImpl implements ContentIntelligenceServic
      * Polls with the client instead of {@link KEService#pollResults(String)}, which throws the same exception for an
      * exhausted budget as for a failure. A result still flagged in progress keeps being polled.
      */
-    protected EnrichmentResult pollResults(String configName, String processingId) {
-        KEHttpClient client = clients.get(configName);
-        for (int attempt = 1; attempt <= maxTries; attempt++) {
+    protected EnrichmentResult pollResults(String configName, Configuration configuration, String processingId) {
+        KEHttpClient client = configuration.client();
+        int tries = configuration.maxTries();
+        for (int attempt = 1; attempt <= tries; attempt++) {
             EnrichmentResult result = callCIC("results retrieval", configName,
                     () -> client.getResultsIfReady(processingId));
             if (result != null && !result.inProgress() && !STATUS_PROCESSING.equalsIgnoreCase(result.status())) {
                 return result;
             }
-            if (attempt < maxTries) {
-                sleep(pollInterval);
+            if (attempt < tries) {
+                sleep(configuration.pollInterval());
             }
         }
-        log.debug("Knowledge Enrichment results of {} not ready after {} tries", processingId, maxTries);
+        log.debug("Knowledge Enrichment results of {} not ready after {} tries", processingId, tries);
         return new EnrichmentResult(processingId, null, List.of(), STATUS_PROCESSING, true);
     }
 
@@ -238,22 +309,29 @@ public class ContentIntelligenceServiceImpl implements ContentIntelligenceServic
         try {
             return call.get();
         } catch (CICServiceException e) {
-            throw new NuxeoException(
-                    String.format("Content Intelligence %s failed for configuration '%s' (HTTP %d): %s", operation,
-                            configName, e.statusCode(), e.getMessage()),
-                    e);
+            int code = e.statusCode();
+            throw new NuxeoException(String.format("Content Intelligence %s failed for configuration '%s' (HTTP %d)",
+                    operation, configName, code), e, isClientError(code) ? code : DOWNSTREAM_FAILURE_STATUS);
+        } catch (CICSdkException e) {
+            // network failure, unreadable answer, or a failed upload without a known status
+            throw new NuxeoException(String.format("Content Intelligence %s failed for configuration '%s'", operation,
+                    configName), e, DOWNSTREAM_FAILURE_STATUS);
         } catch (RuntimeException e) {
-            // CICSdkException (network, upload, parsing), UncheckedIOException from the blob, or any SDK mapping error:
-            // never let it escape unwrapped, the enrichment retry policy would replay the whole upload
-            throw new NuxeoException(String.format("Content Intelligence %s failed for configuration '%s': %s",
-                    operation, configName, e.getMessage()), e);
+            // UncheckedIOException from the blob, or any SDK mapping error: never let it escape unwrapped, the
+            // enrichment retry policy would replay the whole upload
+            throw new NuxeoException(String.format("Content Intelligence %s failed for configuration '%s'", operation,
+                    configName), e);
         } finally {
             thread.setContextClassLoader(previous);
         }
     }
 
+    protected static boolean isClientError(int code) {
+        return code >= 400 && code < 500;
+    }
+
     @Override
     public void close() {
-        clients.values().forEach(KEHttpClient::close);
+        configurations.values().forEach(configuration -> configuration.client().close());
     }
 }

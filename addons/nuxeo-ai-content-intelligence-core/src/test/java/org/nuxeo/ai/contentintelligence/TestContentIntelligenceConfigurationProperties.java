@@ -56,6 +56,8 @@ public class TestContentIntelligenceConfigurationProperties {
         ContentIntelligenceServiceImpl impl = (ContentIntelligenceServiceImpl) service;
         assertEquals(7, impl.maxTries);
         assertEquals(Duration.ofMillis(250), impl.pollInterval);
+        assertEquals(7, impl.configurations.get("default").maxTries());
+        assertEquals(Duration.ofMillis(250), impl.configurations.get("default").pollInterval());
 
         // the default configuration is complete: the call reaches its (unreachable) endpoint
         ContentIntelligenceRequest request = ContentIntelligenceRequest.of("image-description", null, null);

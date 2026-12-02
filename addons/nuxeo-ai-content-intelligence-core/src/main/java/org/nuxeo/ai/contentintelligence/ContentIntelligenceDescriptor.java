@@ -24,6 +24,10 @@ import org.nuxeo.runtime.model.Descriptor;
  * Connection settings of a Hyland Content Intelligence Knowledge Enrichment configuration, contributed to the
  * {@code knowledgeEnrichment} extension point of {@link ContentIntelligenceService}. The element names are the ones
  * of the Content Intelligence connector, so an existing contribution only needs a new {@code target}.
+ * <p>
+ * Contributions with the same name are merged field by field: a later contribution only needs the fields it changes,
+ * e.g. the {@code clientSecret} of the {@code default} configuration filled from the {@code nuxeo.hyland.cic.*}
+ * properties.
  *
  * @since 5.0.5
  */
@@ -50,6 +54,17 @@ public class ContentIntelligenceDescriptor implements Descriptor {
 
     @XNode("clientSecret")
     protected String clientSecret;
+
+    /** Number of times the results are polled, blank to use the {@code nuxeo.hyland.cic.pullResultsMaxTries} one. */
+    @XNode("pullResultsMaxTries")
+    protected String pullResultsMaxTries;
+
+    /**
+     * Interval in milliseconds between two polls, blank to use the {@code nuxeo.hyland.cic.pullResultsSleepInterval}
+     * one.
+     */
+    @XNode("pullResultsSleepInterval")
+    protected String pullResultsSleepInterval;
 
     @Override
     public String getId() {
@@ -82,6 +97,31 @@ public class ContentIntelligenceDescriptor implements Descriptor {
 
     public String getClientSecret() {
         return clientSecret;
+    }
+
+    public String getPullResultsMaxTries() {
+        return pullResultsMaxTries;
+    }
+
+    public String getPullResultsSleepInterval() {
+        return pullResultsSleepInterval;
+    }
+
+    @Override
+    public Descriptor merge(Descriptor o) {
+        ContentIntelligenceDescriptor other = (ContentIntelligenceDescriptor) o;
+        ContentIntelligenceDescriptor merged = new ContentIntelligenceDescriptor();
+        merged.name = other.name != null ? other.name : name;
+        merged.authenticationBaseUrl = StringUtils.defaultIfBlank(other.authenticationBaseUrl, authenticationBaseUrl);
+        merged.baseUrl = StringUtils.defaultIfBlank(other.baseUrl, baseUrl);
+        merged.tokenGrantType = StringUtils.defaultIfBlank(other.tokenGrantType, tokenGrantType);
+        merged.tokenScope = StringUtils.defaultIfBlank(other.tokenScope, tokenScope);
+        merged.clientId = StringUtils.defaultIfBlank(other.clientId, clientId);
+        merged.clientSecret = StringUtils.defaultIfBlank(other.clientSecret, clientSecret);
+        merged.pullResultsMaxTries = StringUtils.defaultIfBlank(other.pullResultsMaxTries, pullResultsMaxTries);
+        merged.pullResultsSleepInterval = StringUtils.defaultIfBlank(other.pullResultsSleepInterval,
+                pullResultsSleepInterval);
+        return merged;
     }
 
     /** @return {@code true} when the name, the endpoints and the client credentials are all set */
