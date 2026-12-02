@@ -46,6 +46,7 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hyland.sdk.cic.http.client.CICError;
+import org.hyland.sdk.cic.http.client.CICSdkException;
 import org.hyland.sdk.cic.http.client.CICServiceException;
 import org.hyland.sdk.cic.ke.object.EnrichmentResult;
 import org.nuxeo.ai.enrichment.AbstractEnrichmentProvider;
@@ -280,31 +281,54 @@ public class ContentIntelligenceEnrichmentProvider extends AbstractEnrichmentPro
                 continue;
             }
             if (result == null) {
-                handleFailedCall(blobTextFromDoc, xPath, new NuxeoException("No Knowledge Enrichment result"));
-                continue;
+                throw new NuxeoException(String.format("No Knowledge Enrichment result for %s/%s",
+                        blobTextFromDoc.getId(), xPath));
             }
 
-            ObjectNode response = ContentIntelligenceResultSerializer.toJson(result);
+            ObjectNode response;
+            try {
+                response = ContentIntelligenceResultSerializer.toJson(result);
+            } catch (RuntimeException e) {
+                // the same result would fail the same way: drop the blob rather than retrying it
+                log.warn("Knowledge Enrichment result {} for {}/{} could not be read ({}), the blob is skipped",
+                        result.id(), blobTextFromDoc.getId(), xPath, e.getClass().getName());
+                log.debug("Knowledge Enrichment result {} serialization failure", result.id(), e);
+                continue;
+            }
             enriched.addAll(processResponse(blobTextFromDoc, xPath, response));
         }
         return enriched;
     }
 
     /**
-     * Handles a failed Hyland CI call. HTTP 5xx and 429 answers and failures without an HTTP answer (network error,
-     * unreadable answer, configuration error, ...) are rethrown so the upstream stream processor accounts for them;
-     * other HTTP 4xx answers (definitive client errors) are logged and the blob is dropped.
+     * Handles a failed Hyland CI call. Failures that may succeed later are rethrown so the upstream stream processor
+     * accounts for them: HTTP 5xx and 429 answers, and failures without an HTTP answer caused by the network or the
+     * SDK ({@link CICSdkException}, {@link IOException}) or an interruption. Failures that would happen again for every
+     * document are logged and the blob is dropped: other HTTP 4xx answers (definitive client errors) and errors of
+     * the configuration (unknown or incomplete {@code configName}, ...).
      */
     protected void handleFailedCall(BlobTextFromDocument blobTextFromDoc, String xPath, NuxeoException e) {
         CICServiceException serviceException = ExceptionUtils.throwableOfType(e, CICServiceException.class);
+        if (serviceException == null && !isTransient(e)) {
+            log.warn("Knowledge Enrichment call not possible for {}/{}, the blob is skipped: {}",
+                    blobTextFromDoc.getId(), xPath, e.getMessage());
+            return;
+        }
         int code = serviceException == null ? -1 : serviceException.statusCode();
-        if (serviceException == null || isRetryable(code)) {
+        if (isRetryable(code)) {
             throw new NuxeoException(String.format("Knowledge Enrichment call failed (status=%d) for %s/%s: %s", code,
                     blobTextFromDoc.getId(), xPath, e.getMessage()), e);
         }
         String detail = serviceException.remoteCause().map(CICError::message).map(m -> " (" + m + ")").orElse("");
         log.warn("Knowledge Enrichment call unsuccessful (status={}) for {}/{}: {}{}", code, blobTextFromDoc.getId(),
                 xPath, e.getMessage(), detail);
+    }
+
+    /** @return {@code true} for a failure of the network or the SDK, or an interruption, which may not happen again */
+    protected boolean isTransient(Throwable e) {
+        return ExceptionUtils.throwableOfType(e, CICSdkException.class) != null
+                || ExceptionUtils.throwableOfType(e, IOException.class) != null
+                || ExceptionUtils.throwableOfType(e, InterruptedException.class) != null;
     }
 
     /** Failures without HTTP answer (-1) and 5xx / 429 answers are considered retryable. */

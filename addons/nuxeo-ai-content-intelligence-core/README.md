@@ -116,13 +116,13 @@ You can set these in your `nuxeo.conf`.
 </tr>
 <tr>
 <td colspan="1"><code>nuxeo.hyland.cic.pullResultsMaxTries</code></td>
-<td colspan="1">Number of polling attempts against <code>GET /content/process/{id}/results</code>.</td>
+<td colspan="1">Number of polling attempts against <code>GET /content/process/{id}/results</code>, for the configurations that do not set <code>pullResultsMaxTries</code>. An invalid value is logged and the default is used.</td>
 <td colspan="1"><code>60</code></td>
 <td colspan="1">Since 5.0.2</td>
 </tr>
 <tr>
 <td colspan="1"><code>nuxeo.hyland.cic.pullResultsSleepInterval</code></td>
-<td colspan="1">Sleep interval (ms) between two polling attempts.</td>
+<td colspan="1">Sleep interval (ms) between two polling attempts, for the configurations that do not set <code>pullResultsSleepInterval</code>. An invalid value is logged and the default is used.</td>
 <td colspan="1"><code>3000</code></td>
 <td colspan="1">Since 5.0.2</td>
 </tr>
@@ -206,9 +206,23 @@ the `configName` option of a Content Intelligence enrichment provider:
     <tokenScope>environment_authorization</tokenScope>
     <clientId>YOUR_CLIENT_ID</clientId>
     <clientSecret>YOUR_CLIENT_SECRET</clientSecret>
+    <!-- optional, default to nuxeo.hyland.cic.pullResultsMaxTries and nuxeo.hyland.cic.pullResultsSleepInterval -->
+    <pullResultsMaxTries>60</pullResultsMaxTries>
+    <pullResultsSleepInterval>3000</pullResultsSleepInterval>
   </knowledgeEnrichment>
 </extension>
 ```
+
+Contributions with the same `name` are merged field by field: to change only the secret of the `default`
+configuration, contribute a `knowledgeEnrichment` with `<name>default</name>` and `<clientSecret>` only. A
+configuration that is still incomplete or has a non-http(s) URL is skipped with a warning naming the problem.
+
+#### Failures
+
+* HTTP 429 and 5xx answers, network failures and unreadable answers may succeed later: they are reported to the
+  enrichment stream, which counts them for its circuit breaker.
+* Other HTTP 4xx answers, an unknown or incomplete `configName`, and a result that cannot be read would fail the same
+  way again: the document is skipped with a warning.
 
 #### Provider options
 

@@ -15,6 +15,7 @@
  */
 package org.nuxeo.ai.contentintelligence;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -54,6 +55,20 @@ public class TestContentIntelligenceComponent {
     public void shouldUseContributedConfiguration() {
         ContentIntelligenceRequest request = ContentIntelligenceRequest.of("image-description", null, null);
         // the contributed configuration is complete: the call reaches its (unreachable) endpoint
+        NuxeoException e = assertThrows(NuxeoException.class,
+                () -> service.enrich("other", Blobs.createBlob("hello", "image/jpeg"), request));
+        assertTrue(e.getMessage(), e.getMessage().contains("failed for configuration 'other'"));
+    }
+
+    /** A later contribution with the same name only changes the fields it sets. */
+    @Test
+    @Deploy("org.nuxeo.ai.nuxeo-ai-content-intelligence-core-test:OSGI-INF/test-knowledge-enrichment-contrib.xml")
+    @Deploy("org.nuxeo.ai.nuxeo-ai-content-intelligence-core-test:OSGI-INF/test-knowledge-enrichment-override.xml")
+    public void shouldMergeContributionsFieldByField() {
+        ContentIntelligenceServiceImpl impl = (ContentIntelligenceServiceImpl) service;
+        assertEquals(3, impl.configurations.get("other").maxTries());
+        ContentIntelligenceRequest request = ContentIntelligenceRequest.of("image-description", null, null);
+        // still complete after the override: the call reaches its (unreachable) endpoint
         NuxeoException e = assertThrows(NuxeoException.class,
                 () -> service.enrich("other", Blobs.createBlob("hello", "image/jpeg"), request));
         assertTrue(e.getMessage(), e.getMessage().contains("failed for configuration 'other'"));

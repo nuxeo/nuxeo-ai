@@ -17,6 +17,7 @@ package org.nuxeo.ai.contentintelligence;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -33,6 +34,7 @@ import java.util.function.Function;
 
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.hyland.sdk.cic.http.client.CICServiceException;
+import org.hyland.sdk.cic.ke.KEHttpClient;
 import org.hyland.sdk.cic.ke.object.EnrichmentResult;
 import org.junit.After;
 import org.junit.Before;
@@ -318,6 +320,76 @@ public class TestContentIntelligenceServiceImpl {
                 Duration.ofMillis(1)));
 
         NuxeoException e = assertThrows(NuxeoException.class, () -> service.enrich("noScheme", blob(), request()));
+        assertTrue(e.getMessage(), e.getMessage().contains("No complete"));
+        assertEquals("SUCCESS", service.enrich("default", blob(), request()).status());
+    }
+
+    /** The message never repeats the SDK one (presigned URL, remote answer); the status tells the failure kind. */
+    @Test
+    public void shouldReportFixedMessageAndStatus() {
+        routes.put("PUT /upload/ok1", ex -> new Response(403, "denied"));
+        NuxeoException e = assertThrows(NuxeoException.class, () -> service.enrich("default", blob(), request()));
+        assertEquals("Content Intelligence upload failed for configuration 'default' (HTTP 403)", e.getMessage());
+        assertEquals(403, e.getStatusCode());
+        assertFalse(e.getMessage(), e.getMessage().contains(baseUrl));
+
+        routes.put("PUT /upload/ok1", ex -> new Response(200, ""));
+        routes.put("GET /ke/content/process/proc-1/results", ex -> new Response(500, "{\"title\":\"boom\"}"));
+        e = assertThrows(NuxeoException.class, () -> service.enrich("default", blob(), request()));
+        assertEquals("Content Intelligence results retrieval failed for configuration 'default' (HTTP 500)",
+                e.getMessage());
+        assertEquals(502, e.getStatusCode());
+        assertEquals(500, status(e));
+    }
+
+    @Test
+    public void shouldUseThePollingSettingsOfEachConfiguration() {
+        routes.put("GET /ke/content/process/proc-1/results", ex -> new Response(202, ""));
+        ContentIntelligenceDescriptor own = descriptor("default", baseUrl + "/auth", baseUrl + "/ke");
+        own.pullResultsMaxTries = "2";
+        own.pullResultsSleepInterval = "1";
+        ContentIntelligenceDescriptor typo = descriptor("typo", baseUrl + "/auth", baseUrl + "/ke");
+        typo.pullResultsMaxTries = "3s";
+        typo.pullResultsSleepInterval = "-1";
+        replaceService(new ContentIntelligenceServiceImpl(List.of(own, typo), 4, Duration.ofMillis(1)));
+
+        assertEquals(2, service.configurations.get("default").maxTries());
+        assertEquals(Duration.ofMillis(1), service.configurations.get("default").pollInterval());
+        // invalid values fall back to the service ones
+        assertEquals(4, service.configurations.get("typo").maxTries());
+        assertEquals(Duration.ofMillis(1), service.configurations.get("typo").pollInterval());
+
+        assertTrue(service.enrich("default", blob(), request()).inProgress());
+        assertEquals(2, hits("GET /ke/content/process/proc-1/results"));
+    }
+
+    @Test
+    public void shouldParsePollingValues() {
+        assertEquals(7, ContentIntelligenceServiceImpl.toInt(" 7 ", 1, 60, "test"));
+        assertEquals(60, ContentIntelligenceServiceImpl.toInt(null, 1, 60, "test"));
+        assertEquals(60, ContentIntelligenceServiceImpl.toInt(" ", 1, 60, "test"));
+        assertEquals(60, ContentIntelligenceServiceImpl.toInt("3s", 1, 60, "test"));
+        assertEquals(60, ContentIntelligenceServiceImpl.toInt("0", 1, 60, "test"));
+        assertEquals(0, ContentIntelligenceServiceImpl.toInt("0", 0, 3000, "test"));
+    }
+
+    /** A configuration whose client cannot be created is skipped alone: the other ones keep working. */
+    @Test
+    public void shouldSkipOnlyTheConfigurationWhoseClientCannotBeCreated() {
+        List<ContentIntelligenceDescriptor> descriptors = List.of(
+                descriptor("broken", baseUrl + "/auth", baseUrl + "/ke"),
+                descriptor("default", baseUrl + "/auth", baseUrl + "/ke"));
+        replaceService(new ContentIntelligenceServiceImpl(descriptors, 5, Duration.ofMillis(1)) {
+            @Override
+            protected KEHttpClient buildClient(ContentIntelligenceDescriptor desc) {
+                if ("broken".equals(desc.getName())) {
+                    throw new IllegalStateException("cannot build the client");
+                }
+                return super.buildClient(desc);
+            }
+        });
+
+        NuxeoException e = assertThrows(NuxeoException.class, () -> service.enrich("broken", blob(), request()));
         assertTrue(e.getMessage(), e.getMessage().contains("No complete"));
         assertEquals("SUCCESS", service.enrich("default", blob(), request()).status());
     }
