@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<component name="org.nuxeo.ai.contentintelligence.test.knowledgeEnrichment.override">
+
+  <require>org.nuxeo.ai.contentintelligence.test.knowledgeEnrichment</require>
+
+  <!-- only overrides the secret and the polling of the "other" configuration -->
+  <extension target="org.nuxeo.ai.contentintelligence.ContentIntelligenceService" point="knowledgeEnrichment">
+    <knowledgeEnrichment>
+      <name>other</name>
+      <clientSecret>rotated-secret</clientSecret>
+      <pullResultsMaxTries>3</pullResultsMaxTries>
+    </knowledgeEnrichment>
+  </extension>
+
+</component>
