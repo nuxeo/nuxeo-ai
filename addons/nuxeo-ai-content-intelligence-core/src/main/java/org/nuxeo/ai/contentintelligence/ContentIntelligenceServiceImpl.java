@@ -213,10 +213,10 @@ public class ContentIntelligenceServiceImpl implements ContentIntelligenceServic
         }
         KEHttpClient client = configuration.client();
         // the steps of KEService#sendForEnrichment, run one by one to report the status of a failed upload
-        CICBlob cicBlob = callCIC("blob preparation", name, () -> toCICBlob(blob));
+        CICBlob cicBlob = prepare("blob preparation", name, () -> toCICBlob(blob));
         String contentType = cicBlob.getContentType().orElse("application/octet-stream");
         PresignedUrl presignedUrl = callCIC("presigned URL request", name, () -> client.getPresignedUrl(contentType));
-        ProcessRequest processRequest = callCIC("enrichment request", name, () -> {
+        ProcessRequest processRequest = prepare("enrichment request", name, () -> {
             ProcessRequest.Builder builder = ProcessRequest.builder();
             request.configure(builder);
             return builder.objectKeys(List.of(ObjectKey.forPath(presignedUrl.objectKey()))).build();
@@ -300,7 +300,24 @@ public class ContentIntelligenceServiceImpl implements ContentIntelligenceServic
         return builder.build();
     }
 
+    /**
+     * Runs a step that only prepares a call (blob, request): a failure there is an error of the blob, the request or
+     * the configuration, and is reported as it is.
+     */
+    protected static <T> T prepare(String operation, String configName, Supplier<T> step) {
+        return callCIC(operation, configName, step, false);
+    }
+
+    /**
+     * Runs a step that exchanges with Knowledge Enrichment. An unexpected runtime failure there (e.g. a
+     * {@link ClassCastException} from the SDK mappers) means its answer could not be read: it is reported as a
+     * {@link CICSdkException}, like the other downstream failures.
+     */
     protected static <T> T callCIC(String operation, String configName, Supplier<T> call) {
+        return callCIC(operation, configName, call, true);
+    }
+
+    protected static <T> T callCIC(String operation, String configName, Supplier<T> call, boolean remote) {
         // the SDK loads its JSON serializer and mappers with ServiceLoader, i.e. from the thread context class loader:
         // make sure it sees this bundle's classes whatever the calling (stream) thread is
         Thread thread = Thread.currentThread();
@@ -317,10 +334,16 @@ public class ContentIntelligenceServiceImpl implements ContentIntelligenceServic
             throw new NuxeoException(String.format("Content Intelligence %s failed for configuration '%s'", operation,
                     configName), e, DOWNSTREAM_FAILURE_STATUS);
         } catch (RuntimeException e) {
-            // UncheckedIOException from the blob, or any SDK mapping error: never let it escape unwrapped, the
-            // enrichment retry policy would replay the whole upload
-            throw new NuxeoException(String.format("Content Intelligence %s failed for configuration '%s'", operation,
-                    configName), e);
+            // never let it escape unwrapped, the enrichment retry policy would replay the whole upload
+            String message = String.format("Content Intelligence %s failed for configuration '%s'", operation,
+                    configName);
+            if (remote && !(e instanceof UncheckedIOException)) {
+                // the SDK could not read the answer: keep the original failure as the cause
+                throw new NuxeoException(message,
+                        new CICSdkException("Unreadable Knowledge Enrichment answer", e), DOWNSTREAM_FAILURE_STATUS);
+            }
+            // UncheckedIOException from the blob, or a request the SDK refuses to build
+            throw new NuxeoException(message, e);
         } finally {
             thread.setContextClassLoader(previous);
         }

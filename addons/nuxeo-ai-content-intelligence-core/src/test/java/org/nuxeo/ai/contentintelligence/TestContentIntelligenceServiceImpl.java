@@ -19,6 +19,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -33,6 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.hyland.sdk.cic.http.client.CICSdkException;
 import org.hyland.sdk.cic.http.client.CICServiceException;
 import org.hyland.sdk.cic.ke.KEHttpClient;
 import org.hyland.sdk.cic.ke.object.EnrichmentResult;
@@ -276,6 +278,13 @@ public class TestContentIntelligenceServiceImpl {
 
         NuxeoException e = assertThrows(NuxeoException.class, () -> service.enrich("default", blob(), request()));
         assertTrue(e.getMessage(), e.getMessage().contains("results retrieval"));
+        // an unreadable answer is a downstream failure, with the mapping error kept as the cause
+        assertEquals(502, e.getStatusCode());
+        CICSdkException sdkFailure = ExceptionUtils.throwableOfType(e, CICSdkException.class);
+        assertNotNull(ExceptionUtils.getStackTrace(e), sdkFailure);
+        assertTrue(ExceptionUtils.getStackTrace(e), sdkFailure.getCause() instanceof ClassCastException);
+        // so the enrichment provider rethrows it (circuit breaker) instead of dropping the blob
+        assertTrue(new ContentIntelligenceEnrichmentProvider().isTransient(e));
     }
 
     @Test
@@ -296,8 +305,11 @@ public class TestContentIntelligenceServiceImpl {
         routes.put("GET /ke/files/upload/presigned-url",
                 ex -> new Response(200, "{\"presignedUrl\":\"" + baseUrl + "/upload/ok1\",\"objectKey\":\"\"}"));
 
-        assertThrows(NuxeoException.class, () -> service.enrich("default", blob(), request()));
+        NuxeoException e = assertThrows(NuxeoException.class, () -> service.enrich("default", blob(), request()));
         assertEquals(0, hits("PUT /upload/ok1"));
+        // a request the SDK refuses to build stays a request error: the provider drops the blob
+        assertNull(ExceptionUtils.getStackTrace(e), ExceptionUtils.throwableOfType(e, CICSdkException.class));
+        assertFalse(new ContentIntelligenceEnrichmentProvider().isTransient(e));
     }
 
     @Test
