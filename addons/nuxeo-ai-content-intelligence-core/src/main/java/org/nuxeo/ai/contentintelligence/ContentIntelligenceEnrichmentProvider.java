@@ -303,9 +303,10 @@ public class ContentIntelligenceEnrichmentProvider extends AbstractEnrichmentPro
     /**
      * Handles a failed Hyland CI call. Failures that may succeed later are rethrown so the upstream stream processor
      * accounts for them: HTTP 5xx and 429 answers, and failures without an HTTP answer caused by the network or the
-     * SDK ({@link CICSdkException}, {@link IOException}) or an interruption. Failures that would happen again for every
-     * document are logged and the blob is dropped: other HTTP 4xx answers (definitive client errors) and errors of
-     * the configuration (unknown or incomplete {@code configName}, ...).
+     * SDK ({@link CICSdkException}, including an answer it cannot read, {@link IOException}) or an interruption.
+     * Failures that would happen again for every document are logged and the blob is dropped: other HTTP 4xx answers
+     * (definitive client errors) and errors of the request or the configuration (unknown or incomplete
+     * {@code configName}, ...).
      */
     protected void handleFailedCall(BlobTextFromDocument blobTextFromDoc, String xPath, NuxeoException e) {
         CICServiceException serviceException = ExceptionUtils.throwableOfType(e, CICServiceException.class);
