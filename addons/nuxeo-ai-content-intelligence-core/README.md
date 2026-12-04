@@ -228,9 +228,23 @@ configuration that is still incomplete or has a non-http(s) URL is skipped with 
 
 * `actions`: comma-separated Knowledge Enrichment actions, in the configuration form (`image-description`) or the API
   form (`imageDescription`).
-* `similarMetadata`: JSON array of objects with string values, sent as `kSimilarMetadata` with every action.
-* `extraJsonPayload`: JSON object; `maxWordCount`, `model`, `category` and `instructions` are applied to every action,
-  `saveResultInContentLakeRepository` to the request. Other keys are ignored with a warning.
+* `similarMetadata`: JSON array of objects with string values, sent as `kSimilarMetadata`.
+* `extraJsonPayload`: JSON object; `maxWordCount`, `model`, `category` and `instructions` configure the actions,
+  `saveResultInContentLakeRepository` the request. Other keys are ignored with a warning.
+
+Knowledge Enrichment accepts each of these properties only on some actions, and rejects the whole request with
+HTTP 400 when one is sent on an action that does not accept it. Each property is therefore only sent on the actions
+that accept it, and the ones it is dropped from are logged once, when the provider is initialized:
+
+| Property | Actions that accept it |
+| --- | --- |
+| `maxWordCount` | `imageDescription`, `textSummarization` |
+| `category` | `pretrainedClassification` |
+| `kSimilarMetadata` | `imageMetadataGeneration`, `textMetadataGeneration`, which require it |
+| `model`, `instructions` | every action except `imageEmbeddings` and `textEmbeddings` |
+
+So `{"maxWordCount": 50}` on the default image provider shortens the description and is simply not sent to
+`namedEntityRecognitionImage`, instead of making every image fail.
 
 An unknown action or a malformed `similarMetadata` / `extraJsonPayload` fails the provider initialization, and with it
 the start of the Nuxeo AI component: check the server log after changing these options.
@@ -248,6 +262,9 @@ through the Hyland CIC Java SDK, whose jars are shipped in `nxserver/lib`.
   `org.nuxeo.ai.contentintelligence.ContentIntelligenceService`.
 * `extraJsonPayload` only supports the keys listed above (other keys were previously sent as-is), and an unknown
   action or malformed option now fails at startup instead of on the first document.
+* `similarMetadata` and the `extraJsonPayload` action properties are no longer sent with every action, only with the
+  actions that accept them (see the table above). The connector sent them with every action, which the Knowledge
+  Enrichment v2 API rejects with HTTP 400.
 * The Knowledge Enrichment answer is mapped by the SDK: only the actions it models (`imageDescription`, `textSummary`,
   named entities, classifications, metadata, embeddings) produce tags, and an answer it cannot map fails the call.
 * The raw enrichment JSON stored for each result keeps the `response` object of the API, without the connector's

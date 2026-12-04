@@ -83,7 +83,24 @@ public class TestContentIntelligenceRequest {
                                  .kSimilarMetadata(List.of(Map.of("title", "Invoice", "pages", "3"),
                                          Map.of("title", "Contract")))
                                  .build(),
-                request.actionConfig());
+                request.actionConfig(Action.TEXT_METADATA_GENERATION));
+    }
+
+    /**
+     * Knowledge Enrichment answers "<action> action does not support the following properties: kSimilarMetadata" for
+     * every action but the metadata generation ones, and rejects the whole request.
+     */
+    @Test
+    public void shouldSendSimilarMetadataOnlyToMetadataGenerationActions() {
+        ContentIntelligenceRequest request = ContentIntelligenceRequest.of(
+                "image-metadata-generation,image-description,named-entity-recognition-image,image-embeddings",
+                "[{\"title\":\"Invoice\"}]", null);
+        List<Map<String, String>> metadata = List.of(Map.of("title", "Invoice"));
+        assertEquals(metadata, request.actionConfig(Action.IMAGE_METADATA_GENERATION).kSimilarMetadata());
+        for (Action action : List.of(Action.IMAGE_DESCRIPTION, Action.NAMED_ENTITY_RECOGNITION_IMAGE,
+                Action.IMAGE_EMBEDDINGS)) {
+            assertEquals(action.value(), ActionConfig.empty(), request.actionConfig(action));
+        }
     }
 
     @Test
@@ -101,14 +118,31 @@ public class TestContentIntelligenceRequest {
         ContentIntelligenceRequest request = ContentIntelligenceRequest.of("text-summarization", null,
                 "{\"maxWordCount\":50,\"model\":\"m1\",\"category\":\"legal\",\"instructions\":{\"tone\":\"formal\"},"
                         + "\"saveResultInContentLakeRepository\":true,\"unsupported\":1}");
+        // category is only accepted by pretrainedClassification, so it is not sent for textSummarization
         assertEquals(ActionConfig.builder()
                                  .maxWordCount(50)
                                  .model("m1")
-                                 .category("legal")
                                  .instruction("tone", "formal")
                                  .build(),
-                request.actionConfig());
+                request.actionConfig(Action.TEXT_SUMMARIZATION));
         assertTrue(request.saveResultInContentLakeRepository());
+    }
+
+    @Test
+    public void shouldSendCategoryOnlyToPretrainedClassification() {
+        ContentIntelligenceRequest request = ContentIntelligenceRequest.of(
+                "pretrained-classification,text-summarization", null, "{\"category\":\"MediaType\"}");
+        assertEquals("MediaType", request.actionConfig(Action.PRETRAINED_CLASSIFICATION).category());
+        assertEquals(ActionConfig.empty(), request.actionConfig(Action.TEXT_SUMMARIZATION));
+    }
+
+    /** The embeddings actions accept none of the extraJsonPayload properties. */
+    @Test
+    public void shouldSendNothingToEmbeddingsActions() {
+        ContentIntelligenceRequest request = ContentIntelligenceRequest.of("text-embeddings,image-embeddings", null,
+                "{\"maxWordCount\":50,\"model\":\"m1\",\"category\":\"legal\",\"instructions\":{\"tone\":\"formal\"}}");
+        assertEquals(ActionConfig.empty(), request.actionConfig(Action.TEXT_EMBEDDINGS));
+        assertEquals(ActionConfig.empty(), request.actionConfig(Action.IMAGE_EMBEDDINGS));
     }
 
     @Test
@@ -124,7 +158,8 @@ public class TestContentIntelligenceRequest {
     @Test
     public void shouldAcceptNumericStringMaxWordCount() {
         assertEquals(ActionConfig.builder().maxWordCount(50).build(),
-                ContentIntelligenceRequest.of("text-summarization", null, "{\"maxWordCount\":\" 50\"}").actionConfig());
+                ContentIntelligenceRequest.of("text-summarization", null, "{\"maxWordCount\":\" 50\"}")
+                                          .actionConfig(Action.TEXT_SUMMARIZATION));
     }
 
     @Test
@@ -143,9 +178,10 @@ public class TestContentIntelligenceRequest {
         request.configure(builder);
         ProcessRequest processRequest = builder.build();
 
-        ActionConfig config = ActionConfig.builder().maxWordCount(20).build();
-        assertEquals(Map.of("imageDescription", config, "namedEntityRecognitionImage", config),
-                processRequest.actions());
+        // namedEntityRecognitionImage does not accept maxWordCount: sending it there makes Knowledge Enrichment
+        // reject the whole request with HTTP 400, which drops the blob of every document
+        assertEquals(Map.of("imageDescription", ActionConfig.builder().maxWordCount(20).build(),
+                "namedEntityRecognitionImage", ActionConfig.empty()), processRequest.actions());
         assertFalse(processRequest.saveResultInContentLakeRepository());
     }
 }
