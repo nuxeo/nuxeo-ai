@@ -158,6 +158,12 @@ public class ContentIntelligenceEnrichmentProvider extends AbstractEnrichmentPro
                             e.getMessage()),
                     e);
         }
+        request.droppedProperties()
+               .forEach((property, rejectedBy) -> log.warn(
+                       "Knowledge Enrichment configuration of {}: action(s) {} do not accept '{}', so it is only "
+                               + "sent for the other configured actions. Sending it anyway would make Knowledge "
+                               + "Enrichment reject the whole request.",
+                       descriptor.name, rejectedBy, property));
     }
 
     /**

@@ -11,8 +11,8 @@ Currently, provides the following enrichment services:
 * `ai.contentintelligence.documents` - Document pipeline (PDF / Word / Excel / PowerPoint / plain text). Calls Hyland
   CI for `text-summarization` and `named-entity-recognition-text`. Writes the summary to
   `dc:description` and the entities as tags.
-* `ai.contentintelligence.all` - Optional full-feature image provider (`image-description`,
-  `image-embeddings`, `image-metadata-generation`). Disabled by default.
+* `ai.contentintelligence.all` - Optional full-feature image provider (`image-description`, `image-embeddings`).
+  Disabled by default.
 
 ## Architecture
 
@@ -176,7 +176,7 @@ You can set these in your `nuxeo.conf`.
 </tr>
 <tr>
 <td colspan="1"><code>nuxeo.ai.contentintelligence.all</code></td>
-<td colspan="1">Enables the optional secondary <code>ai.contentintelligence.all</code> provider that also requests <code>image-embeddings</code> and <code>image-metadata-generation</code>.</td>
+<td colspan="1">Enables the optional secondary <code>ai.contentintelligence.all</code> provider that also requests <code>image-embeddings</code>.</td>
 <td colspan="1"><code>false</code></td>
 <td colspan="1">Since 5.0.2</td>
 </tr>
@@ -246,6 +246,14 @@ that accept it, and the ones it is dropped from are logged once, when the provid
 So `{"maxWordCount": 50}` on the default image provider shortens the description and is simply not sent to
 `namedEntityRecognitionImage`, instead of making every image fail.
 
+Two action configurations can only ever be answered with an HTTP 400, so they are refused when the provider is
+initialized rather than failing one document at a time:
+
+* `imageMetadataGeneration` or `textMetadataGeneration` without `similarMetadata`: Knowledge Enrichment answers
+  *"When imageMetadataGeneration action is specified as object, kSimilarMetadata property must be provided"*.
+* `imageClassification` and `textClassification`: they require a `classes` property, of at least two distinct
+  classes, which `extraJsonPayload` does not support. Use `pretrained-classification`, which needs no `classes`.
+
 An unknown action or a malformed `similarMetadata` / `extraJsonPayload` fails the provider initialization, and with it
 the start of the Nuxeo AI component: check the server log after changing these options.
 
@@ -265,6 +273,11 @@ through the Hyland CIC Java SDK, whose jars are shipped in `nxserver/lib`.
 * `similarMetadata` and the `extraJsonPayload` action properties are no longer sent with every action, only with the
   actions that accept them (see the table above). The connector sent them with every action, which the Knowledge
   Enrichment v2 API rejects with HTTP 400.
+* A metadata generation action now requires `similarMetadata`, and the `imageClassification` / `textClassification`
+  actions are refused, both at startup: the v2 API rejects these configurations on every document. The
+  `ai.contentintelligence.all` provider therefore no longer requests `image-metadata-generation`, which it sent
+  without the example metadata the API requires; contribute your own provider with an action and a
+  `similarMetadata` option to use it.
 * The Knowledge Enrichment answer is mapped by the SDK: only the actions it models (`imageDescription`, `textSummary`,
   named entities, classifications, metadata, embeddings) produce tags, and an answer it cannot map fails the call.
 * The raw enrichment JSON stored for each result keeps the `response` object of the API, without the connector's

@@ -64,6 +64,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * <li>{@code model} and {@code instructions}: every action except {@code imageEmbeddings} and
  * {@code textEmbeddings}.</li>
  * </ul>
+ * Two configurations can only ever be answered with an HTTP 400 and are refused here instead, when the provider is
+ * initialized: a metadata generation action without {@code similarMetadata}, and {@code imageClassification} or
+ * {@code textClassification}, which require a {@code classes} property this connector does not support.
  * Instances are immutable and built with {@link #of(String, String, String)}.
  *
  * @since 5.0.5
@@ -92,8 +95,6 @@ public final class ContentIntelligenceRequest {
      * not accept it, so each property is only sent on the actions below. The lists come from the v2 API itself: it
      * answers "&lt;action&gt; action does not support the following properties: ..." for every offending action.
      */
-    private static final Set<Action> EMBEDDINGS_ACTIONS = EnumSet.of(Action.IMAGE_EMBEDDINGS, Action.TEXT_EMBEDDINGS);
-
     private static final Set<Action> MAX_WORD_COUNT_ACTIONS = EnumSet.of(Action.IMAGE_DESCRIPTION,
             Action.TEXT_SUMMARIZATION);
 
@@ -102,8 +103,26 @@ public final class ContentIntelligenceRequest {
     private static final Set<Action> SIMILAR_METADATA_ACTIONS = EnumSet.of(Action.IMAGE_METADATA_GENERATION,
             Action.TEXT_METADATA_GENERATION);
 
-    /** {@code model} and {@code instructions} are accepted everywhere but on the embeddings actions. */
-    private static final Set<Action> MODEL_ACTIONS = EnumSet.complementOf(EnumSet.copyOf(EMBEDDINGS_ACTIONS));
+    /**
+     * {@code model} and {@code instructions} are accepted by every action but {@code imageEmbeddings} and
+     * {@code textEmbeddings}, which accept no property at all. They are listed explicitly, rather than as the
+     * complement of the embeddings actions, so that an action added by a later
+     * {@code cic-ke} version is not silently sent properties nobody has checked it accepts: it is dropped and
+     * logged instead, which is recoverable, where a wrong property makes Knowledge Enrichment reject the request.
+     */
+    private static final Set<Action> MODEL_ACTIONS = EnumSet.of(Action.IMAGE_CLASSIFICATION, Action.IMAGE_DESCRIPTION,
+            Action.IMAGE_METADATA_GENERATION, Action.NAMED_ENTITY_RECOGNITION_IMAGE,
+            Action.NAMED_ENTITY_RECOGNITION_TEXT, Action.PRETRAINED_CLASSIFICATION, Action.TEXT_CLASSIFICATION,
+            Action.TEXT_METADATA_GENERATION, Action.TEXT_SUMMARIZATION);
+
+    /**
+     * Knowledge Enrichment requires a {@code classes} property, of at least two distinct classes, for these actions:
+     * "When imageClassification action is specified as object, classes property must be provided and contain at
+     * least 2 distinct classes". {@code extraJsonPayload} has no {@code classes} key, so these actions could only
+     * ever fail, one HTTP 400 per document, and they are refused when the provider is initialized instead.
+     */
+    private static final Set<Action> UNSUPPORTED_ACTIONS = EnumSet.of(Action.IMAGE_CLASSIFICATION,
+            Action.TEXT_CLASSIFICATION);
 
     /** Action names, in both API (camelCase) and Nuxeo AI configuration (kebab-case) spelling. */
     private static final Map<String, Action> ACTIONS_BY_NAME = actionsByName();
@@ -115,12 +134,14 @@ public final class ContentIntelligenceRequest {
 
     private final boolean saveResultInContentLakeRepository;
 
+    /** The actions each property was dropped from, for the provider to report under its own name. */
+    private final Map<String, List<String>> droppedProperties;
+
     private ContentIntelligenceRequest(List<Action> actions, List<Map<String, String>> similarMetadata,
             ExtraPayload extra) {
         this.actions = List.copyOf(actions);
         this.saveResultInContentLakeRepository = extra.saveResultInContentLakeRepository();
         Map<Action, ActionConfig> configs = new EnumMap<>(Action.class);
-        // the actions each property had to be dropped from, reported once, when the provider is initialized
         Map<String, List<Action>> dropped = new LinkedHashMap<>();
         for (Action action : this.actions) {
             ActionConfig.Builder config = ActionConfig.builder();
@@ -134,10 +155,10 @@ public final class ContentIntelligenceRequest {
             configs.put(action, config.build());
         }
         this.actionConfigs = Map.copyOf(configs);
-        dropped.forEach((property, rejectedBy) -> log.warn(
-                "Knowledge Enrichment action(s) {} do not accept '{}': it is not sent for them, only for the other "
-                        + "configured actions. Sending it anyway would make Knowledge Enrichment reject the request.",
-                rejectedBy.stream().map(Action::value).toList(), property));
+        Map<String, List<String>> droppedNames = new LinkedHashMap<>();
+        dropped.forEach((property, rejectedBy) -> droppedNames.put(property,
+                rejectedBy.stream().map(Action::value).toList()));
+        this.droppedProperties = Map.copyOf(droppedNames);
     }
 
     /** Sets {@code value} on the action configuration, or records that the action does not accept the property. */
@@ -151,13 +172,6 @@ public final class ContentIntelligenceRequest {
         } else {
             dropped.computeIfAbsent(property, k -> new ArrayList<>()).add(action);
         }
-    }
-
-    /** The {@code extraJsonPayload} values, before they are spread over the actions that accept them. */
-    private record ExtraPayload(Integer maxWordCount, String model, String category, Map<String, String> instructions,
-            boolean saveResultInContentLakeRepository) {
-
-        private static final ExtraPayload EMPTY = new ExtraPayload(null, null, null, null, false);
     }
 
     private static Map<String, Action> actionsByName() {
@@ -178,7 +192,35 @@ public final class ContentIntelligenceRequest {
                 : parseSimilarMetadata(similarMetadataJson);
         ExtraPayload extra = StringUtils.isBlank(extraJsonPayload) ? ExtraPayload.EMPTY
                 : parseExtraPayload(parseObject(extraJsonPayload, "extraJsonPayload"));
-        return new ContentIntelligenceRequest(parseActions(actionsCsv), similarMetadata, extra);
+        List<Action> actions = parseActions(actionsCsv);
+        checkRequiredProperties(actions, similarMetadata);
+        return new ContentIntelligenceRequest(actions, similarMetadata, extra);
+    }
+
+    /**
+     * Refuses, when the provider is initialized, the action configurations Knowledge Enrichment can only answer with
+     * an HTTP 400, rather than letting every document fail one by one.
+     */
+    private static void checkRequiredProperties(List<Action> actions, List<Map<String, String>> similarMetadata) {
+        List<String> unsupported = actions.stream().filter(UNSUPPORTED_ACTIONS::contains).map(Action::value).toList();
+        if (!unsupported.isEmpty()) {
+            throw new IllegalArgumentException(String.format(
+                    "Knowledge Enrichment action(s) %s require a 'classes' property, which this connector does not "
+                            + "support; remove them from the configured actions",
+                    unsupported));
+        }
+        if (similarMetadata == null) {
+            List<String> needMetadata = actions.stream()
+                                               .filter(SIMILAR_METADATA_ACTIONS::contains)
+                                               .map(Action::value)
+                                               .toList();
+            if (!needMetadata.isEmpty()) {
+                throw new IllegalArgumentException(String.format(
+                        "Knowledge Enrichment action(s) %s require the 'similarMetadata' option, which is not set; "
+                                + "set it to a JSON array of example metadata objects",
+                        needMetadata));
+            }
+        }
     }
 
     private static List<Action> parseActions(String actionsCsv) {
@@ -313,6 +355,17 @@ public final class ContentIntelligenceRequest {
         return actions.stream().map(Action::value).sorted().toList();
     }
 
+    /**
+     * The properties that are not sent for some of the configured actions, because Knowledge Enrichment does not
+     * accept them there and would reject the whole request. The provider logs them once, under its own name, when
+     * it is initialized.
+     *
+     * @return the API names of the actions each property was dropped from, keyed by property name
+     */
+    public Map<String, List<String>> droppedProperties() {
+        return droppedProperties;
+    }
+
     // SDK types stay out of the public API: package-private accessors, for tests
 
     List<Action> actions() {
@@ -332,5 +385,12 @@ public final class ContentIntelligenceRequest {
     public String toString() {
         return "ContentIntelligenceRequest[actions=" + actionNames() + ", saveResultInContentLakeRepository="
                 + saveResultInContentLakeRepository + "]";
+    }
+
+    /** The {@code extraJsonPayload} values, before they are spread over the actions that accept them. */
+    private record ExtraPayload(Integer maxWordCount, String model, String category, Map<String, String> instructions,
+            boolean saveResultInContentLakeRepository) {
+
+        private static final ExtraPayload EMPTY = new ExtraPayload(null, null, null, null, false);
     }
 }
