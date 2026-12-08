@@ -186,7 +186,13 @@
 </#list>
       </mimeTypes>
       <option name="configName">default</option>
-      <option name="actions">image-description,image-embeddings,image-metadata-generation</option>
+      <!--
+        image-metadata-generation is deliberately absent: Knowledge Enrichment requires example metadata for it
+        ("When imageMetadataGeneration action is specified as object, kSimilarMetadata property must be provided")
+        and rejects the whole request without it, which would drop every image. To use it, contribute your own
+        enrichment provider with both the action and a similarMetadata option.
+      -->
+      <option name="actions">image-description,image-embeddings</option>
     </enrichment>
   </extension>
 

@@ -60,5 +60,9 @@ nuxeo.ai.contentintelligence.documents.mimeTypes=application/pdf,application/msw
 # No client-side blob size cap is enforced for the document provider either (same rationale as the image provider above).
 # (Historical knob nuxeo.ai.contentintelligence.documents.maxSize is no longer read; remove it from your nuxeo.conf.)
 
-# Enable the optional secondary provider that requests the full action set (embeddings, metadata generation, ...).
+# Enable the optional secondary provider that requests the full action set (embeddings, ...).
+# It requests image-description and image-embeddings. It does NOT request image-metadata-generation: Knowledge
+# Enrichment requires example metadata for that action ("When imageMetadataGeneration action is specified as
+# object, kSimilarMetadata property must be provided") and rejects the whole request without it, so it needs a
+# contribution of your own, carrying a similarMetadata option. See the add-on README.
 nuxeo.ai.contentintelligence.all=false
