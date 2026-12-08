@@ -246,6 +246,20 @@ that accept it, and the ones it is dropped from are logged once, when the provid
 So `{"maxWordCount": 50}` on the default image provider shortens the description and is simply not sent to
 `namedEntityRecognitionImage`, instead of making every image fail.
 
+`model` is optional, and the actions of a provider all receive the same one. Each action only accepts the models
+offered for it, so the value has to suit them: the image actions take fewer models than the text ones. Knowledge
+Enrichment lists the models it allows when it refuses one, and
+[Model Selection](https://hyland.github.io/ContentIntelligence-Docs/KnowledgeEnrichment/overview/model-selection)
+documents the current set:
+
+```
+Model 'openai-gpt-oss-120b' is not available for action 'imageDescription'. Allowed models:
+bedrock-claude-haiku-4-5, openai-gpt-5-6-luna, google-gemma-4-e2b, google-gemma-4-26b-a4b, google-gemma-4-31b
+```
+
+Leaving `model` out lets Knowledge Enrichment pick its default, which is the recommended choice: it is the only
+case where an action falls back to a backup model if the first one fails.
+
 Two action configurations can only ever be answered with an HTTP 400, so they are refused when the provider is
 initialized rather than failing one document at a time:
 
