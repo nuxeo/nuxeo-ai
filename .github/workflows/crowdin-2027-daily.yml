@@ -1,0 +1,14 @@
+name: Poll Crowdin for approved LTS 2027 translations
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  pull:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: nuxeo/nuxeo-ai/.github/workflows/crowdin-pull.yml@2027
+    secrets: inherit
