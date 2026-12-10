@@ -1,0 +1,10 @@
+project_id: "326"
+api_token_env: CROWDIN_TOKEN
+base_url: "https://hyland.api.crowdin.com"
+preserve_hierarchy: true
+
+files:
+  - source: /nuxeo-ai-web-ui/src/main/resources/web/nuxeo.war/ui/i18n/messages.json
+    translation: /nuxeo-ai-web-ui/src/main/resources/web/nuxeo.war/ui/i18n/messages-%two_letters_code%.json
+    export_only_approved: true
+    update_option: update_without_changes
