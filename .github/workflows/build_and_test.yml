@@ -5,10 +5,12 @@ on:
     branches:
       - '2023'
       - '2025'
+      - '2027'
   pull_request:
     branches:
       - '2023'
       - '2025'
+      - '2027'
 
 concurrency:
   group: build-${{ github.ref }}
@@ -63,8 +65,9 @@ jobs:
             TARGET_BRANCH="${{ github.ref_name }}"
           fi
 
-          # 2025 → Java 21, everything else → Java 17
+          # 2027 → Java 25, 2025 → Java 21, everything else → Java 17
           case "$TARGET_BRANCH" in
+            2027*) JAVA_VERSION=25 ;;
             2025*) JAVA_VERSION=21 ;;
             *)     JAVA_VERSION=17 ;;
           esac
@@ -80,6 +83,22 @@ jobs:
   build:
     needs: properties
     runs-on: ubuntu-latest
+    services:
+      # LTS 2027 has no embedded search node: tests run against an external OpenSearch 3 (same version as nuxeo-lts CI)
+      opensearch:
+        image: opensearchproject/opensearch:3.7.0
+        env:
+          discovery.type: single-node
+          DISABLE_SECURITY_PLUGIN: 'true'
+          DISABLE_INSTALL_DEMO_CONFIG: 'true'
+          OPENSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+        ports:
+          - 9200:9200
+        options: >-
+          --health-cmd "curl -fsS http://localhost:9200/_cluster/health || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
     env:
       VERSION: ${{ needs.properties.outputs.VERSION }}
     steps:
@@ -127,7 +146,7 @@ jobs:
       - name: Run Tests
         id: test
         run: |
-          mvn $MAVEN_ARGS install -fae -Dnuxeo.test.search=opensearch1
+          mvn $MAVEN_ARGS install -fae -Dnuxeo.test.search=opensearch3 -Dnuxeo.test.opensearch3.servers=http://localhost:9200
         env:
           MVN_REPO_USERNAME: ${{ secrets.REPOSITORY_MANAGER_USERNAME }}
           MVN_REPO_PASSWORD: ${{ secrets.REPOSITORY_MANAGER_PASSWORD }}
@@ -222,11 +241,38 @@ jobs:
             exit 1
           fi
 
+      - name: Resolve preview base image tag
+        id: base_image
+        if: github.event_name == 'pull_request' && contains(join(github.event.pull_request.labels.*.name, ','), 'preview')
+        run: |
+          set -eo pipefail
+          # The platform publishes a docker tag per build (2027.0.246, ...) but has no floating
+          # '2027' alias yet, unlike 2023 and 2025. Build the preview on the exact platform
+          # version this add-on compiled against, as nuxeo-aspera-connector does.
+          #
+          # nuxeo.platform.version is a concrete platform build (e.g. 2027.0.250) inherited from the
+          # nuxeo-parent pinned in pom.xml, never a SNAPSHOT, so it always names a published tag.
+          PLATFORM_VERSION=$(mvn $MAVEN_ARGS -N help:evaluate -Dexpression=nuxeo.platform.version -DforceStdout)
+          # Fail instead of falling back to the action's floating '2027.x' default: that would build
+          # the preview on an arbitrary 2027 build rather than the one the add-on compiled against,
+          # which is exactly the drift this step exists to avoid.
+          if [[ ! "$PLATFORM_VERSION" =~ ^[0-9]{4}\.[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::Could not resolve nuxeo.platform.version to a concrete platform build (got '$PLATFORM_VERSION')"
+            exit 1
+          fi
+          echo "Preview base image: nuxeo/nuxeo:$PLATFORM_VERSION"
+          echo "tag=$PLATFORM_VERSION" >> "$GITHUB_OUTPUT"
+        env:
+          MVN_REPO_USERNAME: ${{ secrets.REPOSITORY_MANAGER_USERNAME }}
+          MVN_REPO_PASSWORD: ${{ secrets.REPOSITORY_MANAGER_PASSWORD }}
+          MAVEN_ARGS: "-B -q -nsu --no-transfer-progress"
+
       - name: Build & Push Docker Preview Image
         if: github.event_name == 'pull_request' && contains(join(github.event.pull_request.labels.*.name, ','), 'preview')
         uses: ./.github/actions/docker-build-preview
         with:
           version: ${{ env.VERSION }}
+          base-image-tag: ${{ steps.base_image.outputs.tag }}
           registry: docker-internal.packages.nuxeo.com
           repository: nuxeo/nuxeo-ai
           docker-username: ${{ secrets.REPOSITORY_MANAGER_USERNAME }}

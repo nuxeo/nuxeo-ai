@@ -22,4 +22,5 @@ Nuxeo-Component: OSGI-INF/ai-contrib.xml,
  OSGI-INF/ai-persisted-configuration-service.xml,
  OSGI-INF/ai-configuration-service.xml,
  OSGI-INF/model-usage-service.xml,
- OSGI-INF/ai-enricher-contrib.xml
+ OSGI-INF/ai-enricher-contrib.xml,
+ OSGI-INF/ai-audit-routes-contrib.xml

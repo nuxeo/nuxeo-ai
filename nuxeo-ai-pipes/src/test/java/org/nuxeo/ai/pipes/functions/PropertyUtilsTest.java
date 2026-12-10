@@ -57,8 +57,7 @@ import org.nuxeo.ecm.core.api.DocumentModel;
 import org.nuxeo.ecm.core.api.impl.blob.FileBlob;
 import org.nuxeo.ecm.core.blob.ManagedBlob;
 import org.nuxeo.ecm.core.query.sql.NXQL;
-import org.nuxeo.ecm.core.test.CoreFeature;
-import org.nuxeo.ecm.platform.picture.core.ImagingFeature;
+import org.nuxeo.ecm.platform.picture.test.ImagingFeature;
 import org.nuxeo.ecm.platform.test.PlatformFeature;
 import org.nuxeo.runtime.test.runner.Deploy;
 import org.nuxeo.runtime.test.runner.Features;
@@ -81,9 +80,6 @@ public class PropertyUtilsTest {
     protected CoreSession session;
 
     @Inject
-    protected CoreFeature coreFeature;
-
-    @Inject
     protected TransactionalFeature txFeature;
 
     protected static String stringProp(DocumentModel doc, String prop) {
@@ -98,7 +94,7 @@ public class PropertyUtilsTest {
         doc = session.createDocument(doc);
         session.setDocumentSystemProp(doc.getRef(), SYSPROP_FULLTEXT_BINARY, "My full text");
         session.save();
-        coreFeature.getStorageConfiguration().sleepForFulltext();
+        txFeature.nextTransaction();
 
         assertEquals(doc.getPathAsString(), stringProp(doc, "ecm:path"));
         assertEquals(doc.getId(), stringProp(doc, "ecm:uuid"));

@@ -51,9 +51,8 @@ import org.nuxeo.ecm.core.api.CoreSession;
 import org.nuxeo.ecm.core.api.DocumentModel;
 import org.nuxeo.ecm.core.api.IdRef;
 import org.nuxeo.ecm.core.bulk.CoreBulkFeature;
-import org.nuxeo.ecm.core.test.annotations.Granularity;
-import org.nuxeo.ecm.core.test.annotations.RepositoryConfig;
 import org.nuxeo.lib.stream.log.LogManager;
+import org.nuxeo.lib.stream.log.Name;
 import org.nuxeo.runtime.api.Framework;
 import org.nuxeo.runtime.stream.StreamService;
 import org.nuxeo.runtime.test.runner.Deploy;
@@ -76,7 +75,6 @@ import com.github.tomakehurst.wiremock.matching.EqualToPattern;
 @Deploy("org.nuxeo.ai.similar-content-test:OSGI-INF/operations-test-contrib.xml")
 @Deploy("org.nuxeo.ai.similar-content-test:OSGI-INF/disable-dedup-listener.xml")
 @Deploy("org.nuxeo.ai.similar-content-test:OSGI-INF/activate-dedup-stream.xml")
-@RepositoryConfig(cleanup = Granularity.METHOD)
 public class DeduplicationPipelineTest {
 
     @Rule
@@ -165,7 +163,7 @@ public class DeduplicationPipelineTest {
 
     private void awaitPipeline(LogManager manager, String computation, Duration duration) throws InterruptedException {
         long deadline = System.currentTimeMillis() + duration.toMillis();
-        while (manager.getLag(PIPELINE_NAME, computation).lag() > 0) {
+        while (manager.getLag(Name.ofUrn(PIPELINE_NAME), Name.ofUrn(computation)).lag() > 0) {
             if (System.currentTimeMillis() > deadline) {
                 break;
             }

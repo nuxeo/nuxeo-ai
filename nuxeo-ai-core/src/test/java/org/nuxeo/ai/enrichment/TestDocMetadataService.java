@@ -135,13 +135,13 @@ public class TestDocMetadataService {
         assertEquals(TEST_PROPERTY, targetProps[0]);
 
         Blob blob = (Blob) classification.get(ENRICHMENT_RAW_KEY_PROPERTY);
-        assertThat(RFC2231.encodeContentDisposition(blob.getFilename(), false, (String) null)).endsWith(".json");
+        assertThat(RFC2231.encodeContentDisposition(blob.getFilename(), false)).endsWith(".json");
 
         assertEquals(textReversed, blob.getString());
         assertEquals(textReversed, EnrichmentUtils.getRawBlob(metadata));
 
         blob = (Blob) classification.get(NORMALIZED_PROPERTY);
-        assertThat(RFC2231.encodeContentDisposition(blob.getFilename(), false, (String) null)).endsWith(".json");
+        assertThat(RFC2231.encodeContentDisposition(blob.getFilename(), false)).endsWith(".json");
 
         assertEquals(metadata, JacksonUtil.MAPPER.readValue(blob.getString(), EnrichmentMetadata.class));
         List<Map<String, Object>> suggestions = (List<Map<String, Object>>) classification.get(SUGGESTION_SUGGESTIONS);

@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<component name="org.nuxeo.ai.audit.routes">
+
+  <extension target="org.nuxeo.audit.service.AuditComponent" point="routes">
+    <documentation>
+      Nuxeo AI builds its audit entries itself instead of relying on the automatic event ingestion
+      path, because they carry extended info that cannot be derived from a core event. These routes
+      only tell the audit service which backend those entries belong to; without them the entries
+      match no route and are silently discarded.
+
+      The routes must stay predicate-based. AUTO_FILLED and AUTO_CORRECTED are also raised as core
+      events by DocMetadataService, so declaring them as route events would have the platform
+      convert them into log entries a second time and store every autofill twice.
+
+      Categories covered:
+      - "AI": autofill and autocorrect (DocMetadataService), similar content indexing
+        (IndexComputation) and the InitAudit development operation.
+      - "bulkDatasetExport": dataset export completion (ExportDoneComputation).
+    </documentation>
+
+    <route name="nuxeoAi">
+      <backend name="default" />
+      <predicate class="org.nuxeo.audit.service.route.CategoryLogEntryPredicate">
+        <property name="category">AI</property>
+      </predicate>
+    </route>
+
+    <route name="nuxeoAiDatasetExport">
+      <backend name="default" />
+      <predicate class="org.nuxeo.audit.service.route.CategoryLogEntryPredicate">
+        <property name="category">bulkDatasetExport</property>
+      </predicate>
+    </route>
+  </extension>
+
+</component>

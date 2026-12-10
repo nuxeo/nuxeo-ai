@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.nuxeo.ai.AIConstants.EXPORT_ACTION_NAME;
 import static org.nuxeo.ai.adapters.DatasetExport.DATASET_EXPORT_CORPORA_ID;
 import static org.nuxeo.ai.adapters.DatasetExport.DATASET_EXPORT_EVALUATION_DATA;
 import static org.nuxeo.ai.adapters.DatasetExport.DATASET_EXPORT_INPUTS;
@@ -73,6 +74,11 @@ import org.nuxeo.ai.tensorflow.TFRecord;
 import org.nuxeo.ai.tensorflow.ext.TFRecordReader;
 import org.nuxeo.ecm.automation.AutomationService;
 import org.nuxeo.ecm.automation.OperationContext;
+import org.nuxeo.audit.api.AuditQueryBuilder;
+import org.nuxeo.audit.api.LogEntry;
+import org.nuxeo.audit.service.AuditBackend;
+import org.nuxeo.audit.service.AuditService;
+import org.nuxeo.audit.test.AuditFeature;
 import org.nuxeo.ecm.automation.test.AutomationFeature;
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.Blobs;
@@ -84,6 +90,7 @@ import org.nuxeo.ecm.core.bulk.BulkService;
 import org.nuxeo.ecm.core.bulk.CoreBulkFeature;
 import org.nuxeo.ecm.core.bulk.message.BulkStatus;
 import org.nuxeo.ecm.core.query.sql.NXQL;
+import org.nuxeo.ecm.core.query.sql.model.Predicates;
 import org.nuxeo.ecm.core.test.CoreSearchFeature;
 import org.nuxeo.ecm.core.work.api.WorkManager;
 import org.nuxeo.runtime.api.Framework;
@@ -105,10 +112,14 @@ import com.google.common.collect.Sets;
  * Integration tests for Dataset export pipeline. Adapted for Nuxeo LTS 2025 search API.
  */
 @RunWith(FeaturesRunner.class)
-@Features({ EnrichmentTestFeature.class, AutomationFeature.class, CoreBulkFeature.class, CoreSearchFeature.class })
+// AuditFeature first, it must be deployed before CoreFeature; without an audit service
+// ExportDoneComputation skips the completion entry entirely
+@Features({ AuditFeature.class, EnrichmentTestFeature.class, AutomationFeature.class, CoreBulkFeature.class,
+        CoreSearchFeature.class })
 @Deploy("org.nuxeo.ai.nuxeo-jwt-authenticator-core")
 @Deploy("org.nuxeo.ai.ai-core:OSGI-INF/recordwriter-test.xml")
 @Deploy("org.nuxeo.ai.ai-model")
+@Deploy("org.nuxeo.ai.ai-core:OSGI-INF/ai-audit-routes-contrib.xml")
 public class DatasetExportTest {
 
     public static final String TEST_MIME_TYPE = "image/png";
@@ -292,6 +303,25 @@ public class DatasetExportTest {
         // 50 null records have been discarded, so we are left with 450 entries, split roughly 60 to 40 %
         assertEquals(450, status.getProcessed());
         assertEquals(450, status.getErrorCount());
+
+        // ExportDoneComputation audits the completion downstream of the bulk status stream, so it can
+        // land slightly after the action itself; the entry only reaches a backend through the
+        // "bulkDatasetExport" category route contributed by ai-core
+        AuditBackend auditBackend = Framework.getService(AuditService.class).getAuditBackend("default");
+        AuditQueryBuilder qb = new AuditQueryBuilder();
+        qb.predicate(Predicates.eq("category", EXPORT_ACTION_NAME))
+          .and(Predicates.eq("eventId", ExportDoneComputation.EXPORT_DONE_EVENT));
+        List<LogEntry> auditEntries = List.of();
+        long deadline = System.currentTimeMillis() + 30_000L;
+        while (System.currentTimeMillis() < deadline) {
+            txFeature.nextTransaction();
+            auditEntries = auditBackend.queryLogs(qb);
+            if (!auditEntries.isEmpty()) {
+                break;
+            }
+        }
+        assertThat(auditEntries).hasSize(1);
+        assertThat(auditEntries.get(0).getComment()).contains(commandId);
     }
 
     @Test

@@ -87,7 +87,7 @@ public class PropertiesToStream extends PreFilterFunction<Event, Collection<Reco
             String msg = log.getMessageFactory()
                             .newMessage("If {} is defined, must be the same size as {};\nproperties: {}\ntypes: {}",
                                     BLOB_PROPERTIES_TYPE, BLOB_PROPERTIES, properties.toArray(), types.toArray())
-                            .getFormat();
+                            .getFormattedMessage();
             throw new NuxeoException(msg);
         }
 

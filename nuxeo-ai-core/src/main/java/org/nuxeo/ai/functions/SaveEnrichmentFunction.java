@@ -82,7 +82,7 @@ public class SaveEnrichmentFunction extends AbstractEnrichmentConsumer {
                     List<ValidationViolation> violations = e.getReport().asList();
                     for (ValidationViolation violation : violations) {
                         log.debug("Violation message: {}, Violation message key: {}",
-                                violation.getMessage(new Locale("en")), violation.getMessageKey());
+                                violation.getMessage(Locale.of("en")), violation.getMessageKey());
                     }
                 }
             } catch (Exception e) {

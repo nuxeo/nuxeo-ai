@@ -18,8 +18,6 @@
  */
 package org.nuxeo.ai.rest;
 
-import static org.apache.commons.lang3.StringUtils.removeStart;
-
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
@@ -30,6 +28,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.apache.http.Consts;
@@ -135,7 +134,7 @@ public class RestClient implements AutoCloseable {
         return options.entrySet()
                       .stream()
                       .filter(e -> e.getKey().startsWith(headerPrefix))
-                      .map(e -> new BasicHeader(removeStart(e.getKey(), headerPrefix), e.getValue()))
+                      .map(e -> new BasicHeader(Strings.CS.removeStart(e.getKey(), headerPrefix), e.getValue()))
                       .collect(Collectors.toList());
     }
 

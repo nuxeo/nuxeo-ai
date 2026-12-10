@@ -61,7 +61,7 @@ public class JacksonUtil {
     private static final AtomicBoolean AWS_SERIALIZERS_ADDED = new AtomicBoolean(false);
 
     static {
-        MAPPER.setSerializationInclusion(JsonInclude.Include.NON_EMPTY);
+        MAPPER.setDefaultPropertyInclusion(JsonInclude.Include.NON_EMPTY);
         MAPPER.disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
         MAPPER.deactivateDefaultTyping(); // ensure no residual default typing
         SimpleModule module = new SimpleModule();

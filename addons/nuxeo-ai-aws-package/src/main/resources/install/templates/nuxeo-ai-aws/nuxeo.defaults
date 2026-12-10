@@ -16,6 +16,9 @@ nuxeo.enrichment.aws.cache=true
 nuxeo.enrichment.aws.document.text=false
 nuxeo.enrichment.aws.document.analyze=false
 
+## S3 bucket Textract and Transcribe read from; defaults to "default-bucket" when unset
+#nuxeo.enrichment.aws.s3.bucket=
+
 nuxeo.enrichment.aws.transcribe.enabled=false
 
 nuxeo.enrichment.aws.enrichment.retry=2

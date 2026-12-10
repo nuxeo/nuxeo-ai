@@ -22,7 +22,7 @@ import jakarta.ws.rs.core.Response;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.nuxeo.audit.api.LogEntry;
-import org.nuxeo.audit.service.AuditBackend;
+import org.nuxeo.audit.service.AuditRouter;
 import org.nuxeo.ecm.automation.core.annotations.Context;
 import org.nuxeo.ecm.automation.core.annotations.Operation;
 import org.nuxeo.ecm.automation.core.annotations.OperationMethod;
@@ -53,10 +53,10 @@ public class InitAudit {
         if (!nxPrincipal.isAdministrator()) {
             return Response.status(404).build();
         }
-        AuditBackend audit = Framework.getService(AuditBackend.class);
+        AuditRouter audit = Framework.getService(AuditRouter.class);
         if (audit == null) {
             if (log.isDebugEnabled()) {
-                log.debug("AuditBackend service unavailable, skipping initialization for model=" + modelName);
+                log.debug("AuditRouter service unavailable, skipping initialization for model=" + modelName);
             }
             // Return OK since absence of audit should not fail the operation
             return Response.status(200).entity("Audit service unavailable; initialization skipped").build();
@@ -83,7 +83,7 @@ public class InitAudit {
         return Response.status(200).build();
     }
 
-    private void storeAudit(AuditBackend audit, DocumentModel doc, String eventName, String model, long value,
+    private void storeAudit(AuditRouter audit, DocumentModel doc, String eventName, String model, long value,
             Date date) {
         LogEntry logEntry = LogEntry.builder(eventName, date)
                                     .category("AI")
@@ -92,6 +92,6 @@ public class InitAudit {
                                     .extended("model", model)
                                     .extended("value", value)
                                     .build();
-        audit.addLogEntries(Collections.singletonList(logEntry));
+        audit.routeToBackends(Collections.singletonList(logEntry));
     }
 }

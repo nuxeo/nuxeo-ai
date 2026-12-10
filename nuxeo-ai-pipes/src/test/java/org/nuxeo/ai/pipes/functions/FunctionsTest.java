@@ -192,6 +192,28 @@ public class FunctionsTest {
     }
 
     @Test
+    public void shouldRejectBlobPropertiesAndTypesOfDifferentSizes() {
+        PreFilterFunction<Event, Collection<Record>> func = new PropertiesToStream();
+
+        Map<String, String> options = new HashMap<>();
+        options.put("blobProperties", "file:content,other:content");
+        options.put("blobPropertiesType", "img");
+
+        try {
+            func.init(options);
+            fail("Mismatched blobProperties and blobPropertiesType must be rejected");
+        } catch (NuxeoException e) {
+            // the message is built through the log message factory, so it must arrive formatted:
+            // a raw '{}' here means the pattern reached the caller instead of the values
+            assertThat(e.getMessage()).doesNotContain("{}")
+                                      .contains("blobPropertiesType")
+                                      .contains("blobProperties")
+                                      .contains("file:content")
+                                      .contains("img");
+        }
+    }
+
+    @Test
     public void shouldApplyNoVersionFilter() {
         PreFilterFunction<Event, Collection<Record>> func = new PropertiesToStream();
         func.init(Collections.singletonMap("textProperties", "dc:creator"));

@@ -52,7 +52,7 @@ import org.nuxeo.ai.AIConstants.AUTO;
 import org.nuxeo.ai.auto.AutoHistory;
 import org.nuxeo.ai.enrichment.EnrichmentMetadata;
 import org.nuxeo.audit.api.LogEntry;
-import org.nuxeo.audit.service.AuditBackend;
+import org.nuxeo.audit.service.AuditRouter;
 import org.nuxeo.ecm.core.api.Blob;
 import org.nuxeo.ecm.core.api.Blobs;
 import org.nuxeo.ecm.core.api.CoreSession;
@@ -238,7 +238,7 @@ public class DocMetadataServiceImpl extends DefaultComponent implements DocMetad
     }
 
     protected void storeAudit(DocumentModel doc, AUTO autoField, String model, long value, String comment) {
-        AuditBackend audit = Framework.getService(AuditBackend.class);
+        AuditRouter audit = Framework.getService(AuditRouter.class);
         if (audit != null) {
             LogEntry logEntry = LogEntry.builder(autoField.eventName(), new Date())
                                         .category("AI")
@@ -249,7 +249,7 @@ public class DocMetadataServiceImpl extends DefaultComponent implements DocMetad
                                         .extended("model", model)
                                         .extended("value", value)
                                         .build();
-            audit.addLogEntries(Collections.singletonList(logEntry));
+            audit.routeToBackends(Collections.singletonList(logEntry));
         } else {
             log.warn("Audit Logger is not available");
         }
@@ -259,7 +259,6 @@ public class DocMetadataServiceImpl extends DefaultComponent implements DocMetad
         DocumentEventContext ctx = new DocumentEventContext(doc.getCoreSession(), doc.getCoreSession().getPrincipal(),
                 doc);
         ctx.setProperty(CoreEventConstants.REPOSITORY_NAME, doc.getRepositoryName());
-        ctx.setProperty(CoreEventConstants.SESSION_ID, doc.getSessionId());
 
         String paths = null;
         if (xPaths != null && !xPaths.isEmpty()) {
