@@ -1,0 +1,49 @@
+name: Pull approved Crowdin translations
+
+on:
+  workflow_call:
+    secrets:
+        CROWDIN_PROJECT_ID:
+          description: Hyland Crowdin project ID.
+          required: true
+        CROWDIN_TRANSLATIONS_TOKEN:
+          description: Token for the Hyland Crowdin API.
+          required: true
+        PLATFORM_BOT_TOKEN:
+          description: Optional GitHub token for translation pull requests.
+          required: false
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: crowdin-pull-2027
+  cancel-in-progress: false
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: '2027'
+          token: ${{ secrets.PLATFORM_BOT_TOKEN || github.token }}
+      - name: Download approved translations and open a pull request
+        uses: crowdin/github-action@c056ce8775da27bb0648edc1b2164349b2a25cc0 # v3.6.1
+        with:
+          config: crowdin.yml
+          skip_ref_checkout: true
+          upload_sources: false
+          upload_translations: false
+          download_translations: true
+          push_translations: true
+          create_pull_request: true
+          localization_branch_name: crowdin-translations-update-2027
+          pull_request_base_branch_name: '2027'
+          pull_request_title: Update approved Crowdin translations (2027)
+        env:
+          CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
+          CROWDIN_TOKEN: ${{ secrets.CROWDIN_TRANSLATIONS_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.PLATFORM_BOT_TOKEN || github.token }}
