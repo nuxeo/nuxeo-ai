@@ -39,4 +39,7 @@ jobs:
       contents: write
       pull-requests: write
     uses: ./.github/workflows/crowdin-pull.yml
-    secrets: inherit
+    secrets:
+      CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
+      CROWDIN_TRANSLATIONS_TOKEN: ${{ secrets.CROWDIN_TRANSLATIONS_TOKEN }}
+      PLATFORM_BOT_TOKEN: ${{ secrets.PLATFORM_BOT_TOKEN }}
