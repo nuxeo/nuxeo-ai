@@ -32,10 +32,12 @@ runs:
   using: composite
   steps:
     - name: Prepare Docker build context
+      id: prepare
       shell: bash
       run: |
         set -euo pipefail
         VERSION="${{ inputs.version }}"
+        echo "admin_package=replace-administrator-user-1.0.0" >> "$GITHUB_OUTPUT"
         echo "Preparing Docker context with version: ${VERSION}"
 
         mkdir -p docker
@@ -58,12 +60,13 @@ runs:
         ls -al docker || true
 
     - name: Build Nuxeo image
+      id: build
       uses: nuxeo/gh-build-tools/.github/actions/nuxeo-docker-build@v0.8.0
       with:
         base-image-tag: ${{ inputs.base-image-tag }}
         base-registry-username: ${{ inputs.docker-username }}
         base-registry-password: ${{ inputs.docker-password }}
-        nuxeo-connect-modules: nuxeo-web-ui replace-administrator-user-1.0.0
+        nuxeo-connect-modules: nuxeo-web-ui ${{ steps.prepare.outputs.admin_package }}
         nuxeo-clid: ${{ inputs.nuxeo-clid }}
         nuxeo-local-modules-path: docker
         # no Ghostscript (AGPL, NXP-34098); LibreOffice comes with the 2027 base image
@@ -84,7 +87,47 @@ runs:
         image-tag: ${{ inputs.version }}.${{ github.run_id }}
         image-title: "Nuxeo AI Core"
         registry: ${{ inputs.registry }}
-        registry-username: ${{ inputs.docker-username }}
-        registry-password: ${{ inputs.docker-password }}
-        push-image: "true"
+        push-image: "false"
+        load-image: "true"
         platforms: linux/amd64
+
+    - name: Verify administrator package in the built image
+      shell: python
+      env:
+        IMAGE: ${{ steps.build.outputs.image-url }}
+        ADMIN_PACKAGE: ${{ steps.prepare.outputs.admin_package }}
+      run: |
+        import os
+        import subprocess
+        import xml.etree.ElementTree as ET
+
+        image = os.environ["IMAGE"]
+        required = os.environ["ADMIN_PACKAGE"]
+        # Use the build-time configuration to inspect the image before entrypoint initialization.
+        listing = subprocess.check_output([
+            "docker", "run", "--rm", "--pull=never", "--network=none",
+            "--env", "NUXEO_CONF=/opt/nuxeo/server/bin/nuxeo.conf",
+            "--entrypoint", "nuxeoctl", image, "mp-list", "--xml",
+        ])
+        packages = ET.fromstring(listing).findall(
+            "./command[@name='list'][@exitCode='0'][@pending='false']/packages/package"
+        )
+        if not any(
+            pkg.findtext("id") == required and pkg.findtext("state") in {"INSTALLED", "STARTED"}
+            for pkg in packages
+        ):
+            raise SystemExit(f"Required package {required} is not installed in {image}")
+        print(f"Verified {required} in {image}")
+
+    - name: Log in to the preview registry
+      uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+      with:
+        registry: ${{ inputs.registry }}
+        username: ${{ inputs.docker-username }}
+        password: ${{ inputs.docker-password }}
+
+    - name: Push verified preview image
+      shell: bash
+      env:
+        IMAGE: ${{ steps.build.outputs.image-url }}
+      run: docker push "$IMAGE"
