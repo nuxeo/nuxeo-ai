@@ -14,4 +14,46 @@
   <name>Nuxeo AI Core for WebUI</name>
   <description>Nuxeo AI Core for WebUI</description>
 
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-antrun-plugin</artifactId>
+        <version>3.1.0</version>
+        <executions>
+          <execution>
+            <id>deploy-localized-web-ui-messages</id>
+            <phase>prepare-package</phase>
+            <goals><goal>run</goal></goals>
+            <configuration>
+              <target>
+                <!-- Web UI serves these aliases as separate files. -->
+                <property name="locale.dir" location="${project.build.outputDirectory}/web/nuxeo.war/ui/i18n"/>
+                <copy todir="${locale.dir}" enablemultiplemappings="true" overwrite="true">
+                  <fileset dir="${locale.dir}" includes="messages-*.json" erroronmissingdir="false"/>
+                  <compositemapper>
+                    <globmapper from="messages-fr.json" to="messages-fr-FR.json"/>
+                    <globmapper from="messages-fr.json" to="messages-fr-CA.json"/>
+                    <globmapper from="messages-es-ES.json" to="messages-es.json"/>
+                    <globmapper from="messages-pt-PT.json" to="messages-pt.json"/>
+                    <globmapper from="messages-sv-SE.json" to="messages-sv.json"/>
+                  </compositemapper>
+                </copy>
+                <pathconvert property="locale.appends" pathsep="&#10;" dirsep="/">
+                  <fileset dir="${locale.dir}"
+                           includes="messages-*.json" erroronmissingdir="false"/>
+                  <mapper type="regexp" from="^.*[/\\](messages-[a-zA-Z0-9_-]+[.]json)$"
+                          to="&lt;append from=&quot;${bundle.fileName}.tmp/web/nuxeo.war/ui/i18n/\1&quot; to=&quot;nuxeo.war/ui/i18n/\1&quot; addNewLine=&quot;true&quot;/&gt;"/>
+                </pathconvert>
+                <copy file="${project.basedir}/src/main/resources/OSGI-INF/deployment-fragment.xml"
+                      tofile="${project.build.outputDirectory}/OSGI-INF/deployment-fragment.xml" overwrite="true"/>
+                <replace file="${project.build.outputDirectory}/OSGI-INF/deployment-fragment.xml"
+                         token="&lt;!-- Append packaged locale bundles here --&gt;" value="${locale.appends}"/>
+              </target>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

@@ -20,6 +20,7 @@
 
     <!-- append the translations -->
     <append from="${bundle.fileName}.tmp/web/nuxeo.war/ui/i18n/messages.json" to="nuxeo.war/ui/i18n/messages.json"/>
+    <!-- Append packaged locale bundles here -->
     <delete path="${bundle.fileName}.tmp"/>
   </install>
 
