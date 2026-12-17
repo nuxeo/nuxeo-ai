@@ -1,0 +1,18 @@
+name: Schedule Crowdin synchronization for LTS 2027
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  sync-2027:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: nuxeo/nuxeo-ai/.github/workflows/crowdin.yml@f3c72cd25593fe5629fc409793fdce59f35fa790 # 2027
+    secrets:
+      CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
+      CROWDIN_TRANSLATIONS_TOKEN: ${{ secrets.CROWDIN_TRANSLATIONS_TOKEN }}
+      PLATFORM_BOT_USERNAME: ${{ secrets.PLATFORM_BOT_USERNAME }}
+      PLATFORM_BOT_TOKEN: ${{ secrets.PLATFORM_BOT_TOKEN }}
