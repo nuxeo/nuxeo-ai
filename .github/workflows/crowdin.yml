@@ -43,6 +43,8 @@ jobs:
           upload_sources: true
           upload_translations: false
           download_translations: true
+          export_only_approved: true
+          skip_untranslated_strings: true
           create_pull_request: true
           localization_branch_name: crowdin-translations-update-2027
           pull_request_base_branch_name: '2027'

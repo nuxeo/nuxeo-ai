@@ -27,8 +27,20 @@
             <goals><goal>run</goal></goals>
             <configuration>
               <target>
+                <!-- Web UI serves these aliases as separate files. -->
+                <property name="locale.dir" location="${project.build.outputDirectory}/web/nuxeo.war/ui/i18n"/>
+                <copy todir="${locale.dir}" enablemultiplemappings="true" overwrite="true">
+                  <fileset dir="${locale.dir}" includes="messages-*.json" erroronmissingdir="false"/>
+                  <compositemapper>
+                    <globmapper from="messages-fr.json" to="messages-fr-FR.json"/>
+                    <globmapper from="messages-fr.json" to="messages-fr-CA.json"/>
+                    <globmapper from="messages-es-ES.json" to="messages-es.json"/>
+                    <globmapper from="messages-pt-PT.json" to="messages-pt.json"/>
+                    <globmapper from="messages-sv-SE.json" to="messages-sv.json"/>
+                  </compositemapper>
+                </copy>
                 <pathconvert property="locale.appends" pathsep="&#10;" dirsep="/">
-                  <fileset dir="${project.build.outputDirectory}/web/nuxeo.war/ui/i18n"
+                  <fileset dir="${locale.dir}"
                            includes="messages-*.json" erroronmissingdir="false"/>
                   <mapper type="regexp" from="^.*[/\\](messages-[a-zA-Z0-9_-]+[.]json)$"
                           to="&lt;append from=&quot;${bundle.fileName}.tmp/web/nuxeo.war/ui/i18n/\1&quot; to=&quot;nuxeo.war/ui/i18n/\1&quot; addNewLine=&quot;true&quot;/&gt;"/>
