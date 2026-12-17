@@ -10,7 +10,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: nuxeo/nuxeo-ai/.github/workflows/crowdin.yml@d1a25ef876a742697eaa09e8fef9d78d2e355f22 # 2027
+    uses: nuxeo/nuxeo-ai/.github/workflows/crowdin.yml@f3c72cd25593fe5629fc409793fdce59f35fa790 # 2027
     secrets:
       CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
       CROWDIN_TRANSLATIONS_TOKEN: ${{ secrets.CROWDIN_TRANSLATIONS_TOKEN }}
